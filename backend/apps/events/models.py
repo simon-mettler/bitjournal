@@ -1,6 +1,6 @@
 """
 Logged events and their recorede values.
-Depends on 'signals'.
+Depends on 'signals' and 'places'.
 
 """
 from django.conf import settings
@@ -21,6 +21,14 @@ class Event(models.Model):
     occurred_at = models.DateTimeField()
 
     note = models.TextField(blank=True)
+
+    place = models.ForeignKey(
+        'places.Place',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='events',
+    )
 
     signal = models.ManyToManyField(
         'signals.Signal',

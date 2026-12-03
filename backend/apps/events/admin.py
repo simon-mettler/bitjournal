@@ -7,8 +7,10 @@ class EventAdmin(admin.ModelAdmin):
         "id",
         "user",
         "occurred_at",
+        "place",
         "updated_at",
     )
+    raw_id_fields = ("place",)
 
     readonly_fields = (
         "created_at",

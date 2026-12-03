@@ -12,6 +12,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
+from apps.geocoding import providers
 from apps.users.serializers import RegisterSerializer
 
 User = get_user_model()
@@ -115,6 +116,11 @@ class InstanceConfigView(APIView):
         return Response({
             'registration_enabled': settings.REGISTRATION_ENABLED,
             'email_enabled': settings.EMAIL_ENABLED,
+            'location_enabled': settings.LOCATION_ENABLED,
+            # the place search needs a geocoder, the map only a style
+            'geocoding_enabled': providers.enabled(),
+            'map_style_url': settings.MAP_STYLE_URL if settings.LOCATION_ENABLED else '',
+            'map_style_url_dark': settings.MAP_STYLE_URL_DARK if settings.LOCATION_ENABLED else '',
             'notice': settings.INSTANCE_NOTICE,
             'extra': settings.INSTANCE_CONFIG_EXTRA,
         })

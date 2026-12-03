@@ -5,6 +5,7 @@ import boardRoutes from '@/modules/boards/routes'
 import journalRoutes from '@/modules/journal/routes'
 import analyticsRoutes from '@/modules/analytics/routes'
 import accountRoutes from '@/modules/account/routes'
+import locationRoutes from '@/modules/locations/routes'
 
 import { useAuthStore } from '@/modules/authentication/store'
 import { useInstanceStore } from '@/modules/instance/store'
@@ -20,6 +21,7 @@ const router = createRouter({
     ...journalRoutes,
     ...analyticsRoutes,
     ...accountRoutes,
+    ...locationRoutes,
   ],
 })
 

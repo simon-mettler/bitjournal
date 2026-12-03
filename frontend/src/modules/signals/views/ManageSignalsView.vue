@@ -51,7 +51,7 @@ onMounted(loadSignals)
 
 <template>
   <AppShellHeader>
-    <Header heading="Manage signals"> </Header>
+    <Header heading="Signals"> </Header>
   </AppShellHeader>
 
   <AppShellFooter>

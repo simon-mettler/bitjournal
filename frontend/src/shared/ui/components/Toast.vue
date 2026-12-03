@@ -77,9 +77,11 @@ function handleOpenChange(id: number, open: boolean) {
   list-style: none;
   z-index: 100;
   align-items: center;
+  pointer-events: none;
 }
 
 .toast-root {
+  pointer-events: auto;
   display: grid;
   grid-template-areas:
     'icon title action close'

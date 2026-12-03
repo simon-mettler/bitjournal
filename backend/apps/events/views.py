@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -8,6 +9,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.events.pagination import EventCursorPagination
+from apps.places.models import Place
+from apps.places.services import place_at
 from apps.signals.models import Signal
 from .models import Event, SignalEntry
 from .serializers import EventSerializer, EventWriteSerializer
@@ -21,6 +24,7 @@ class EventViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = (
             Event.objects.filter(user=self.request.user)
+            .select_related('place')
             .prefetch_related('entries__signal__range_config', 'entries__signal__value_config')
         )
         if self.action == 'list':
@@ -112,17 +116,30 @@ class EventViewSet(viewsets.ModelViewSet):
                 errors[index] = error
         return errors
 
+    def _resolve_place(self, data, request):
+        """The place a payload stands for: the user's own by id, or the one at the given point."""
+        if data is None:
+            return None
+        if 'id' not in data:
+            return place_at(request.user, data['latitude'], data['longitude'], data['name'])[0]
+        place = Place.objects.filter(pk=data['id'], user=request.user).first()
+        if place is None:
+            raise DRFValidationError({'place': {'id': f"Unknown or inaccessible place id: {data['id']}"}})
+        return place
+
     def _serialize_event(self, event):
         instance = self.get_queryset().get(pk=event.pk)
         return EventSerializer(instance).data
 
     # CREATE
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         entries_data = data.pop('entries')
+        place_data = data.pop('place')
 
         signals_by_id, error = self._resolve_signals(entries_data, request)
         if error:
@@ -132,7 +149,8 @@ class EventViewSet(viewsets.ModelViewSet):
         if errors:
             return Response({'entries': errors}, status=status.HTTP_400_BAD_REQUEST)
 
-        event = Event.objects.create(user=request.user, **data)
+        event = Event.objects.create(
+            user=request.user, **data, place=self._resolve_place(place_data, request))
         SignalEntry.objects.bulk_create([
             SignalEntry(
                 event=event,
@@ -207,12 +225,14 @@ class EventViewSet(viewsets.ModelViewSet):
         if entries_to_create:
             SignalEntry.objects.bulk_create(entries_to_create)
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
         event = self.get_object()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         entries_data = data.pop('entries')
+        place_data = data.pop('place')
 
         signals_by_id, error = self._resolve_signals(entries_data, request)
         if error:
@@ -230,9 +250,9 @@ class EventViewSet(viewsets.ModelViewSet):
 
         event.occurred_at = data['occurred_at']
         event.note = data.get('note', '')
+        event.place = self._resolve_place(place_data, request)
         event.save()
 
         self._apply_entry_changes(event, entries_data, signals_by_id, existing_entries_by_id)
 
         return Response(self._serialize_event(event))
-

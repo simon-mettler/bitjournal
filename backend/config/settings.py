@@ -54,6 +54,24 @@ EMAIL_CHANGE_TIMEOUT = 60 * 60 * 24
 
 EMAIL_ENABLED = bool(EMAIL_HOST and DEFAULT_FROM_EMAIL and SITE_URL)
 
+# Locations on events. LOCATION_ENABLED=false hides the feature everywhere.
+LOCATION_ENABLED = os.getenv('LOCATION_ENABLED', 'true').lower() == 'true'
+# Photon compatible geocoder behind the place search (see apps/geocoding). Searches go through
+# the backend, the browser never contacts it. Empty disables the search; picking on the map
+# still works. Point it at your own instance for heavier use or privacy concerns.
+GEOCODER_URL = os.getenv('GEOCODER_URL', 'https://photon.komoot.io').strip()
+GEOCODER_USER_AGENT = os.getenv('GEOCODER_USER_AGENT', 'bitjournal').strip() or 'bitjournal'
+# MapLibre style (vector tiles) of the map in the location picker. Empty hides the map.
+_DEFAULT_MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
+_DEFAULT_MAP_STYLE_DARK = 'https://tiles.openfreemap.org/styles/fiord'
+MAP_STYLE_URL = os.getenv('MAP_STYLE_URL', _DEFAULT_MAP_STYLE).strip()
+# Used in dark theme, empty shows MAP_STYLE_URL there too. A custom MAP_STYLE_URL gets no default,
+# so that dark theme never loads the map from a provider the instance did not choose.
+MAP_STYLE_URL_DARK = os.getenv(
+    'MAP_STYLE_URL_DARK',
+    _DEFAULT_MAP_STYLE_DARK if MAP_STYLE_URL == _DEFAULT_MAP_STYLE else '',
+).strip()
+
 # Public instance config: GET /api/config/
 INSTANCE_NOTICE = os.getenv('INSTANCE_NOTICE', '')
 INSTANCE_CONFIG_EXTRA = {}
@@ -77,6 +95,8 @@ INSTALLED_APPS = [
     'apps.signals',
     'apps.events',
     'apps.boards',
+    'apps.places',
+    'apps.geocoding',
     'apps.analytics',
     'apps.dataport',
 ]
@@ -164,7 +184,7 @@ REST_FRAMEWORK = {
     ),
 
     'DEFAULT_THROTTLE_CLASSES': ('rest_framework.throttling.ScopedRateThrottle',),
-    'DEFAULT_THROTTLE_RATES': {'auth': '10/min'},
+    'DEFAULT_THROTTLE_RATES': {'auth': '10/min', 'geocode': '120/min'},
 
     'COERCE_DECIMAL_TO_STRING': False,
 }

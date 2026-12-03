@@ -16,6 +16,7 @@ defineProps<{
   description?: string
   hideClose?: boolean
   noAutoFocus?: boolean
+  layer?: number
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -27,9 +28,10 @@ const open = defineModel<boolean>('open', { default: false })
       <slot name="trigger" />
     </DialogTrigger>
     <DialogPortal>
-      <DialogOverlay class="dialog-overlay" />
+      <DialogOverlay class="dialog-overlay" :style="layer ? { zIndex: layer } : undefined" />
       <DialogContent
         class="dialog-content"
+        :style="layer ? { zIndex: layer + 1 } : undefined"
         @open-auto-focus="noAutoFocus && $event.preventDefault()"
       >
         <DialogTitle class="dialog-title">

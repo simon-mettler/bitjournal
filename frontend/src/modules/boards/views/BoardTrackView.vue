@@ -16,6 +16,11 @@ import DropdownMenu from '@/shared/ui/components/DropdownMenu.vue'
 import type { DropdownMenuOption } from '@/shared/ui/components/DropdownMenu.vue'
 import LogEntryDrawer from '@/modules/events/components/LogEntryDrawer.vue'
 import EventDraftBar from '@/modules/events/components/EventDraftBar.vue'
+import LocationPicker from '@/modules/locations/components/LocationPicker.vue'
+import { toEventPlace } from '@/modules/locations/format'
+import { useLocationsStore } from '@/modules/locations/store'
+import type { DraftPlace } from '@/modules/locations/types'
+import { useInstanceStore } from '@/modules/instance/store'
 import {
   createBoard,
   deleteBoard,
@@ -47,6 +52,8 @@ import { useUpdateGuard } from '@/shared/lib/useUpdateGuard'
 const route = useRoute()
 const router = useRouter()
 const toaster = useToast()
+const instance = useInstanceStore()
+const locations = useLocationsStore()
 
 const loading = ref(true)
 const draftBarVisible = ref(false)
@@ -62,6 +69,9 @@ const selectedSignal = ref<Signal | null>(null)
 const editingSignalEntry = ref<DraftEntry | null>(null)
 const editingSignalEntryId = ref<string | null>(null)
 const draftSignalEntries = ref<DraftEntry[]>([])
+const draftLocation = ref<DraftPlace | null>(null)
+const draftPlace = computed(() => locations.byId(draftLocation.value?.id) ?? draftLocation.value)
+const locationPickerOpen = ref(false)
 
 useUpdateGuard(
   computed(
@@ -207,7 +217,7 @@ function onNoteClick() {
   console.log('note click')
 }
 function onLocationClick() {
-  console.log('location click')
+  locationPickerOpen.value = true
 }
 function onPeopleClick() {
   console.log('people click')
@@ -216,6 +226,7 @@ function onPeopleClick() {
 function onCancelDraft() {
   draftBarVisible.value = false
   draftSignalEntries.value = []
+  draftLocation.value = null
   if (editingEventId.value) {
     router.back()
   }
@@ -330,6 +341,7 @@ async function onSaveDraft() {
 
   const payload = {
     occurred_at: draftDateTime.value.toDate().toISOString(),
+    place: draftPlace.value && toEventPlace(draftPlace.value),
     entries: draftSignalEntries.value.map((e) => ({
       id: e.entryId,
       signal_id: e.signal.id,
@@ -349,6 +361,7 @@ async function onSaveDraft() {
       toaster.toast({ description: 'Entry saved.', variant: 'success' })
     }
     draftSignalEntries.value = []
+    draftLocation.value = null
   } catch (err) {
     toaster.toast({ description: 'Could not save event.', variant: 'danger' })
     console.error(err)
@@ -362,6 +375,7 @@ async function loadEventForEdit(id: string) {
 
   draftBarVisible.value = true
   draftDateTime.value = fromDate(new Date(data.occurred_at), getLocalTimeZone())
+  draftLocation.value = data.place
 
   draftSignalEntries.value = data.entries.map((e) => ({
     id: Math.random().toString(36).slice(2),
@@ -509,6 +523,8 @@ onMounted(async () => {
     v-model:date="draftDate"
     v-model:time="draftTime"
     :entries="draftSignalEntries"
+    :location="draftPlace"
+    :location-enabled="instance.locationEnabled"
     :saving="savingDraft"
     @edit-entry="onEditSignalEntry"
     @remove-entry="onRemoveSignalEntry"
@@ -517,6 +533,13 @@ onMounted(async () => {
     @people-click="onPeopleClick"
     @cancel="onCancelDraft"
     @save="onSaveDraft"
+  />
+
+  <LocationPicker
+    v-if="instance.locationEnabled && draftBarVisible"
+    v-model:open="locationPickerOpen"
+    :location="draftPlace"
+    @select="draftLocation = $event"
   />
 </template>
 
