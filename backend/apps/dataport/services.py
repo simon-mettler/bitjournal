@@ -13,10 +13,11 @@ from django.db import DatabaseError, transaction
 from apps.analytics.models import AnalyticsBoard, AnalyticsWidget
 from apps.boards.models import BoardSignal, SignalBoard
 from apps.events.models import Event, SignalEntry
+from apps.places.models import Place
 from apps.signals.models import Signal, SignalCategory, SignalRangeConfig, SignalValueConfig
 
 FORMAT = 'bitjournal-export'
-VERSION = 4
+VERSION = 5
 
 SIGNAL_FIELDS = ('name', 'type', 'icon', 'color', 'summary_method', 'empty_days_as_zero', 'is_archived')
 RANGE_FIELDS = ('min_value', 'max_value', 'min_label', 'max_label')
@@ -100,10 +101,21 @@ def export_user(user) -> dict:
             }
             for b in analytics_boards
         ],
+        'places': [
+            {
+                'id': str(p.id),
+                'name': p.name,
+                'latitude': _decimal(p.latitude),
+                'longitude': _decimal(p.longitude),
+                'is_favorite': p.is_favorite,
+            }
+            for p in user.places.all()
+        ],
         'events': [
             {
                 'occurred_at': e.occurred_at.isoformat(),
                 'note': e.note,
+                'place': e.place_id and str(e.place_id),
                 'entries': [
                     {
                         'signal': str(entry.signal_id),
@@ -141,6 +153,7 @@ def _import(user, data):
     user.boards.all().delete()
     user.analytics_boards.all().delete()
     user.events.all().delete()
+    user.places.all().delete()
 
     categories = {
         c['id']: _save(SignalCategory(user=user, name=c['name'], icon=c['icon'], color=c['color']))
@@ -183,9 +196,25 @@ def _import(user, data):
                 period_start=w['period_start'] and date.fromisoformat(w['period_start']),
             ))
 
+    places = {
+        p['id']: _save(Place(
+            user=user,
+            name=p['name'],
+            latitude=Decimal(p['latitude']),
+            longitude=Decimal(p['longitude']),
+            is_favorite=p['is_favorite'],
+        ))
+        for p in data['places']
+    }
+
     events, entries = [], []
     for e in data['events']:
-        event = Event(user=user, occurred_at=_aware(e['occurred_at']), note=e['note'])
+        event = Event(
+            user=user,
+            occurred_at=_aware(e['occurred_at']),
+            note=e['note'],
+            place=e['place'] and places[e['place']],
+        )
         events.append(event)
         for entry in e['entries']:
             entry = SignalEntry(

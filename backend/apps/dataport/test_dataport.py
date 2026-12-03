@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 from apps.analytics.models import AnalyticsBoard, AnalyticsWidget
 from apps.boards.models import BoardSignal, SignalBoard
 from apps.events.models import Event, SignalEntry
+from apps.places.models import Place
 from apps.signals.models import Signal, SignalCategory, SignalRangeConfig, SignalType, SignalValueConfig
 
 from .services import InvalidExport, export_user, import_user
@@ -36,8 +37,13 @@ def populated(user):
         board=dashboard, signal=mood, title='Mood', timeframe='last_days', days=7,
     )
 
+    home = Place.objects.create(
+        user=user, name='Home', latitude=Decimal('47.376900'), longitude=Decimal('8.541700'),
+        is_favorite=True,
+    )
+    Place.objects.create(user=user, name='', latitude=Decimal('1'), longitude=Decimal('2'))
     event = Event.objects.create(
-        user=user, occurred_at=datetime(2026, 11, 2, 8, tzinfo=timezone.utc), note='hi',
+        user=user, occurred_at=datetime(2026, 11, 2, 8, tzinfo=timezone.utc), note='hi', place=home,
     )
     SignalEntry.objects.create(event=event, signal=mood, value=Decimal('4'))
     SignalEntry.objects.create(event=event, signal=run, duration=timedelta(0))
@@ -68,6 +74,33 @@ def test_round_trip_into_other_user(populated):
     assert populated.signals.count() == 3  # source untouched
 
 
+def test_round_trip_keeps_places(populated):
+    other = get_user_model().objects.create_user(email='c@example.com', password='x')
+    import_user(other, json.loads(json.dumps(export_user(populated))))
+    place = other.events.get().place
+    assert place.user == other
+    assert (place.name, place.latitude, place.longitude, place.is_favorite) == (
+        'Home', Decimal('47.376900'), Decimal('8.541700'), True)
+    assert other.places.count() == 2  # unused places are kept too
+
+
+@pytest.mark.parametrize('latitude', ['91', '-90.5', 'abc', 'NaN'])
+def test_rejects_invalid_place(populated, latitude):
+    exported = export_user(populated)
+    exported['places'][0]['latitude'] = latitude
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+    assert populated.places.count() == 2
+
+
+def test_rejects_unknown_place_reference(populated):
+    exported = export_user(populated)
+    exported['events'][0]['place'] = 'nope'
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+    assert populated.events.get().place.name == 'Home'
+
+
 def test_import_purges_existing_data(populated):
     exported = export_user(populated)
     Signal.objects.create(user=populated, name='Extra', type=SignalType.TALLY)
@@ -85,7 +118,7 @@ def test_invalid_import_changes_nothing(populated):
     assert SignalEntry.objects.filter(event__user=populated).count() == 2
 
 
-@pytest.mark.parametrize('version', [3, 5])
+@pytest.mark.parametrize('version', [4, 6])
 def test_rejects_other_versions(populated, version):
     exported = export_user(populated) | {'version': version}
     with pytest.raises(InvalidExport):
