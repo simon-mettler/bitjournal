@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Label } from 'reka-ui'
-import { useId } from 'vue'
+import { ref, useId } from 'vue'
 
 defineProps<{
   label?: string
@@ -12,6 +12,9 @@ defineProps<{
 const model = defineModel<string>()
 defineOptions({ inheritAttrs: false })
 const id = useId()
+const input = ref<HTMLInputElement | null>(null)
+
+defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
@@ -21,6 +24,7 @@ const id = useId()
     </Label>
     <input
       :id="id"
+      ref="input"
       v-model="model"
       class="input"
       :type="type"

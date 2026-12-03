@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Pencil, Trash, MoreVertical } from '@lucide/vue'
+import { Pencil, Trash, MoreVertical, MapPin } from '@lucide/vue'
 import SignalChip from '@/shared/ui/components/SignalChip.vue'
 import IconButton from '@/shared/ui/components/IconButton.vue'
 import DropdownMenu from '@/shared/ui/components/DropdownMenu.vue'
 import { formatEventTime } from '@/modules/journal/format'
 import { formatDraftEntryLabel } from '@/modules/events/format'
+import { formatPlaceLabel } from '@/modules/locations/format'
 import type { DropdownMenuOption } from '@/shared/ui/components/DropdownMenu.vue'
 import type { Event } from '@/modules/events/types'
 import { useRouter } from 'vue-router'
@@ -38,7 +39,17 @@ const options: DropdownMenuOption[] = [
 <template>
   <div class="journal-card">
     <div class="journal-card-top">
-      <span class="journal-card-time">{{ formatEventTime(props.event.occurred_at) }}</span>
+      <div class="journal-card-meta">
+        <span class="journal-card-time">{{ formatEventTime(props.event.occurred_at) }}</span>
+        <span
+          v-if="props.event.place"
+          class="journal-card-location"
+          :title="formatPlaceLabel(props.event.place)"
+        >
+          <MapPin :size="14" />
+          <span class="journal-card-location-name">{{ formatPlaceLabel(props.event.place) }}</span>
+        </span>
+      </div>
 
       <DropdownMenu :options="options">
         <template #trigger>
@@ -82,15 +93,45 @@ const options: DropdownMenuOption[] = [
 .journal-card-top {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.journal-card-meta {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.journal-card-location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-light);
+  font-size: var(--font-size-sm);
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.journal-card-location-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .journal-card-time {
+  flex-shrink: 0;
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-normal);
   color: var(--color-text);
 }
 
 .journal-card-menu {
+  flex-shrink: 0;
   margin-top: -13px;
   margin-right: -13px;
 }

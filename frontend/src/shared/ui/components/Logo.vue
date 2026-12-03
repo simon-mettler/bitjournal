@@ -87,7 +87,7 @@ defineExpose({ replay })
   color: var(--color-primary);
 }
 
-:global([data-theme='dark']) .logo {
+[data-theme='dark'] .logo {
   --logo-idle: 0.13;
 }
 

@@ -1,3 +1,4 @@
+import type { Place } from '@/modules/locations/types'
 import type { Signal } from '@/modules/signals/types'
 
 export interface SignalEntryInput {
@@ -7,15 +8,19 @@ export interface SignalEntryInput {
   duration?: string
 }
 
+export type EventPlaceInput = { id: string } | { latitude: number; longitude: number; name: string }
+
 export interface CreateEventPayload {
   occurred_at: string
   note?: string
+  place?: EventPlaceInput | null
   entries: SignalEntryInput[]
 }
 
 export interface UpdateEventPayload {
   occurred_at: string
   note?: string
+  place?: EventPlaceInput | null
   entries: SignalEntryInput[]
 }
 
@@ -30,6 +35,7 @@ export interface Event {
   id: string
   occurred_at: string
   note: string
+  place: Place | null
   entries: SignalEventEntry[]
   created_at: string
   updated_at: string

@@ -75,7 +75,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2}'],
+        globIgnores: ['**/maplibre-gl-*'],
         navigateFallbackDenylist: [/^\/api\//, /^\/admin(\/|$)/, /^\/static\//],
+      },
+      devOptions: {
+        enabled: true,
+        suppressWarnings: true,
       },
     }),
   ],

@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   ListChecks,
   BookOpen,
+  MapPin,
   MoreHorizontal,
   Radio,
   SlidersHorizontal,
@@ -13,6 +14,7 @@ export interface NavItem {
   label: string
   icon: Component
   to: { name: string }
+  needsLocations?: boolean
 }
 
 export interface NavGroup {
@@ -31,7 +33,10 @@ export const moreNavIcon = MoreHorizontal
 export const sidebarGroups: NavGroup[] = [
   {
     label: 'Configuration',
-    items: [{ label: 'Manage signals', icon: Radio, to: { name: 'manage-signals' } }],
+    items: [
+      { label: 'Signals', icon: Radio, to: { name: 'manage-signals' } },
+      { label: 'Places', icon: MapPin, to: { name: 'manage-places' }, needsLocations: true },
+    ],
   },
   {
     label: 'Settings',

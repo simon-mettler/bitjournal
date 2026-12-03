@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { LogOut } from '@lucide/vue'
 import Button from '@/shared/ui/components/Button.vue'
 import Logo from '@/shared/ui/components/Logo.vue'
 import { primaryNavItems, sidebarGroups, type NavGroup } from '@/shared/ui/layout/navConfig'
 import { useAuthStore } from '@/modules/authentication/store'
+import { useInstanceStore } from '@/modules/instance/store'
 
 withDefaults(
   defineProps<{
@@ -16,6 +17,7 @@ withDefaults(
 )
 
 const auth = useAuthStore()
+const instance = useInstanceStore()
 const logo = ref<{ replay: () => void } | null>(null)
 const emit = defineEmits<{ navigate: [] }>()
 
@@ -23,6 +25,12 @@ defineExpose({ replayLogo: () => logo.value?.replay() })
 
 const appVersion = __APP_VERSION__
 const mainGroup: NavGroup = { label: 'Main', items: primaryNavItems }
+const configGroups = computed(() =>
+  sidebarGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.needsLocations || instance.locationEnabled),
+  })),
+)
 </script>
 
 <template>
@@ -35,7 +43,7 @@ const mainGroup: NavGroup = { label: 'Main', items: primaryNavItems }
       <Logo ref="logo" :variant="rail ? 'mark' : 'full'" />
     </RouterLink>
     <div
-      v-for="group in persistent ? [mainGroup, ...sidebarGroups] : sidebarGroups"
+      v-for="group in persistent ? [mainGroup, ...configGroups] : configGroups"
       :key="group.label"
       class="sidebar-group"
     >

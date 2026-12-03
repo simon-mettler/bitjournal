@@ -16,6 +16,7 @@ defineProps<{
   title: string
   description?: string
   confirmText: string
+  layer?: number
 }>()
 
 const emit = defineEmits<{
@@ -31,8 +32,8 @@ const open = defineModel<boolean>('open', { default: false })
       <slot name="trigger" />
     </AlertDialogTrigger>
     <AlertDialogPortal>
-      <AlertDialogOverlay class="dialog-overlay" />
-      <AlertDialogContent class="dialog-content">
+      <AlertDialogOverlay class="dialog-overlay" :style="layer ? { zIndex: layer } : undefined" />
+      <AlertDialogContent class="dialog-content" :style="layer ? { zIndex: layer + 1 } : undefined">
         <AlertDialogTitle class="dialog-title">
           {{ title }}
         </AlertDialogTitle>

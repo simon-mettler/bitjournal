@@ -6,12 +6,16 @@ import DatePicker from '@/shared/ui/components/DatePicker.vue'
 import SignalChip from '@/shared/ui/components/SignalChip.vue'
 import IconButton from '@/shared/ui/components/IconButton.vue'
 import { formatDraftEntryLabel } from '@/modules/events/format'
+import { formatPlaceLabel } from '@/modules/locations/format'
 import type { DraftEntry } from '@/modules/events/types'
+import type { DraftPlace } from '@/modules/locations/types'
 import type { DateValue } from '@internationalized/date'
 import type { TimeValue } from 'reka-ui'
 
 defineProps<{
   entries: DraftEntry[]
+  location?: DraftPlace | null
+  locationEnabled?: boolean
   participantCount?: number
   saving?: boolean
 }>()
@@ -49,12 +53,23 @@ const time = defineModel<TimeValue>('time')
     </div>
 
     <div class="draft-controls">
+      <IconButton
+        v-if="locationEnabled"
+        variant="secondary"
+        class="draft-icon-button"
+        :aria-label="
+          location ? `Location: ${formatPlaceLabel(location)}. Change or remove` : 'Set location'
+        "
+        :title="location ? formatPlaceLabel(location) : undefined"
+        @click="emit('locationClick')"
+      >
+        <MapPin />
+        <span v-if="location" class="draft-icon-dot" aria-hidden="true" />
+      </IconButton>
+
       <div v-if="false">
         <IconButton variant="secondary" aria-label="Add note" @click="emit('noteClick')">
           <Pencil />
-        </IconButton>
-        <IconButton variant="secondary" aria-label="Set location" @click="emit('locationClick')">
-          <MapPin />
         </IconButton>
         <IconButton variant="secondary" aria-label="Tag people" @click="emit('peopleClick')">
           <Users />
@@ -130,6 +145,21 @@ const time = defineModel<TimeValue>('time')
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.draft-icon-button {
+  position: relative;
+}
+
+.draft-icon-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  border: 2px solid var(--color-surface);
 }
 
 .draft-icon-badge {
