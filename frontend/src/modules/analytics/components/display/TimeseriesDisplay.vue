@@ -15,7 +15,7 @@ const hasNoEntries = computed(
   () =>
     props.data?.count === 0 &&
     !(
-      showsEmptyDaysAsZero(props.widget.signal, props.widget.config.calculation) &&
+      showsEmptyDaysAsZero(props.widget.signals[0], props.widget.config.calculation) &&
       props.data.timeseries?.points.some((point) => point.value !== null)
     ),
 )
@@ -26,7 +26,7 @@ const hasNoEntries = computed(
   <p v-else-if="!data?.timeseries" class="widget-chart-placeholder">…</p>
   <TimeseriesChart
     v-else
-    :signal="widget.signal"
+    :signal="widget.signals[0]"
     :timeseries="data.timeseries"
     :calculation="widget.config.calculation"
     :chart-type="widget.config.chart_type"

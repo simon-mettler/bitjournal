@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from apps.signals.models import Signal
 
 from .calculations import available_calculations
-from .models import AnalyticsBoard, AnalyticsWidget
+from .models import WIDGET_SIGNALS_PREFETCH, AnalyticsBoard, AnalyticsWidget
 from .serializers import (
     AnalyticsBoardCreateSerializer,
     AnalyticsBoardReorderSerializer,
@@ -68,7 +68,10 @@ class AnalyticsBoardViewSet(viewsets.ModelViewSet):
         return (
             AnalyticsBoard.objects
             .filter(user=self.request.user)
-            .prefetch_related('widgets__signal__range_config', 'widgets__signal__value_config')
+            .prefetch_related(
+                'widgets__widget_signals__signal__range_config',
+                'widgets__widget_signals__signal__value_config',
+            )
         )
 
     def get_serializer_class(self):
@@ -177,7 +180,7 @@ class AnalyticsWidgetViewSet(viewsets.ModelViewSet):
         return (
             AnalyticsWidget.objects
             .filter(board__user=self.request.user)
-            .select_related('signal__range_config', 'signal__value_config')
+            .prefetch_related(WIDGET_SIGNALS_PREFETCH)
         )
 
     def get_serializer_class(self):
@@ -192,9 +195,11 @@ class AnalyticsWidgetViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         board = serializer.validated_data['board']
         widget = serializer.save(order=board.widgets.count())
+        widget = self.get_queryset().get(pk=widget.pk)
         return Response(AnalyticsWidgetSerializer(widget).data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args, **kwargs):
         serializer = self.get_serializer(self.get_object(), data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(AnalyticsWidgetSerializer(serializer.save()).data)
+        widget = self.get_queryset().get(pk=serializer.save().pk)  # fresh: the signals changed
+        return Response(AnalyticsWidgetSerializer(widget).data)

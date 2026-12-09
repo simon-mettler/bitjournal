@@ -192,8 +192,8 @@ def test_widget_value_of_total_signal(user, total, calculation, expected):
     log(user, total, yesterday, 3)
     log(user, total, yesterday, 4)
     board = AnalyticsBoard.objects.create(user=user, name='B')
-    widget = AnalyticsWidget.objects.create(
-        board=board, signal=total, config={'calculation': calculation},
+    widget = AnalyticsWidget.objects.create_with_signals(
+        [total], board=board, config={'calculation': calculation},
         timeframe=WidgetTimeframe.LAST_DAYS, days=3,
     )
     assert get_widget_values(widget, user, TZ)['value'] == pytest.approx(expected)

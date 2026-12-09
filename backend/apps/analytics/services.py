@@ -116,13 +116,14 @@ class WidgetData:
     """What the widget type definitions build their data from."""
 
     def __init__(self, widget: AnalyticsWidget, user, period: Period, today: date):
-        self.signal = widget.signal
+        self.signals = widget.signals
+        self.signal = self.signals[0]
         self.config = widget.settings
-        self.calculation = supported_calculation(widget.signal, self.config['calculation'])
+        self.calculation = supported_calculation(self.signal, self.config['calculation'])
         self.period = period
         self.today = today
-        self.first_day = _first_entry_day(widget.signal, user, period.tz)
-        self._all_rows = _bin_rows(widget.signal, user, _with_trend_lookback(period))
+        self.first_day = _first_entry_day(self.signal, user, period.tz)
+        self._all_rows = _bin_rows(self.signal, user, _with_trend_lookback(period))
         self._rows = _within(self._all_rows, period)
 
     @cached_property

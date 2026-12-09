@@ -31,7 +31,7 @@ export type CreateAnalyticsBoardPayload = Pick<AnalyticsBoard, 'name'>
 type WidgetInput<W> = W extends AnalyticsWidget ? Omit<W, 'id' | 'order' | 'signal'> : never
 
 export type AnalyticsWidgetPayload = WidgetInput<AnalyticsWidget> & {
-  signal_id: string
+  signal_ids: string[]
 }
 
 export type CreateAnalyticsWidgetPayload = AnalyticsWidgetPayload & {

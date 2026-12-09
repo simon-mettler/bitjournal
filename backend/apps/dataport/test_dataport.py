@@ -33,8 +33,8 @@ def populated(user):
         BoardSignal.objects.create(board=board, signal=signal, order=order)
 
     dashboard = AnalyticsBoard.objects.create(user=user, name='Overview')
-    AnalyticsWidget.objects.create(
-        board=dashboard, signal=mood, title='Mood', timeframe='last_days', days=7,
+    AnalyticsWidget.objects.create_with_signals(
+        [mood], board=dashboard, title='Mood', timeframe='last_days', days=7,
     )
 
     home = Place.objects.create(
@@ -118,7 +118,7 @@ def test_invalid_import_changes_nothing(populated):
     assert SignalEntry.objects.filter(event__user=populated).count() == 2
 
 
-@pytest.mark.parametrize('version', [4, 6])
+@pytest.mark.parametrize('version', [5, 7])
 def test_rejects_other_versions(populated, version):
     exported = export_user(populated) | {'version': version}
     with pytest.raises(InvalidExport):
@@ -142,6 +142,32 @@ def test_import_keeps_settings_that_no_longer_fit_the_signal(populated):
     Signal.objects.get(user=populated, name='Mood').range_config.delete()
     import_user(populated, export_user(populated))
     assert AnalyticsWidget.objects.get(board__user=populated).config == {'calculation': 'average'}
+
+
+def test_export_lists_the_signals_of_a_widget(populated):
+    widget = export_user(populated)['analytics_boards'][0]['widgets'][0]
+    mood = Signal.objects.get(user=populated, name='Mood')
+    assert widget['signals'] == [str(mood.id)] and 'signal' not in widget
+
+
+@pytest.mark.parametrize('count', [0, 2])
+def test_rejects_a_widget_with_the_wrong_number_of_signals(populated, count):
+    exported = export_user(populated)
+    widget = exported['analytics_boards'][0]['widgets'][0]
+    widget['signals'] = (widget['signals'] * 2)[:count] if count else []
+    exported['signals'].append(dict(exported['signals'][0], name='Copy'))
+    if count == 2:
+        widget['signals'][1] = next(s['id'] for s in exported['signals'] if s['name'] == 'Copy')
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+    assert AnalyticsWidget.objects.filter(board__user=populated).count() == 1
+
+
+def test_rejects_a_widget_with_an_unknown_signal(populated):
+    exported = export_user(populated)
+    exported['analytics_boards'][0]['widgets'][0]['signals'] = ['nope']
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
 
 
 def upload(data, password='x'):

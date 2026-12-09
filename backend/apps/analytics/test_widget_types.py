@@ -52,7 +52,7 @@ def payload(user):
     signal = Signal.objects.create(user=user, name='Coffee', type=SignalType.TALLY)
     board = AnalyticsBoard.objects.create(user=user, name='B')
     return {
-        'board_id': str(board.id), 'signal_id': str(signal.id), 'type': 'timeseries',
+        'board_id': str(board.id), 'signal_ids': [str(signal.id)], 'type': 'timeseries',
         'title': 'W', 'config': {'chart_type': 'line'}, 'timeframe': 'this_week',
     }
 

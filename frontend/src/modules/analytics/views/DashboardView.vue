@@ -233,10 +233,10 @@ onMounted(async () => {
             <GripVertical :size="18" />
           </span>
           <component
-            :is="resolveIcon(widget.signal.icon)"
+            :is="resolveIcon(widget.signals[0].icon)"
             class="widget-icon"
             :size="18"
-            :style="{ color: widget.signal.color }"
+            :style="{ color: widget.signals[0].color }"
           />
           <span class="widget-title">{{ widget.title }}</span>
           <IconButton

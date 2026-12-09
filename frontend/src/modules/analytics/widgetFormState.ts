@@ -28,7 +28,7 @@ export function widgetToFormState(widget: AnalyticsWidget): WidgetFormState {
   return {
     type: widget.type,
     title: widget.title,
-    signalId: widget.signal.id,
+    signalId: widget.signals[0].id,
     config: { ...widget.config },
     timeframe: widget.timeframe,
     periodStart: widget.period_start ?? undefined,
@@ -43,7 +43,7 @@ export function formStateToPayload(
   return {
     type: state.type,
     title: state.title.trim(),
-    signal_id: signalId,
+    signal_ids: [signalId],
     config: state.config,
     timeframe: state.timeframe,
     period_start: state.periodStart ?? null,

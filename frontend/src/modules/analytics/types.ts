@@ -87,7 +87,7 @@ interface AnalyticsWidgetBase {
   id: string
   order: number
   title: string
-  signal: Signal
+  signals: Signal[]
   timeframe: WidgetTimeframe
   period_start: string | null
   days: number | null
