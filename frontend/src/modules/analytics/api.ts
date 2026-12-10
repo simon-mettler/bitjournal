@@ -4,6 +4,7 @@ import type {
   AnalyticsWidget,
   AnalyticsWidgetValue,
   SignalStats,
+  StatsLayout,
   Timeframe,
   WidgetCalculation,
 } from './types'
@@ -23,6 +24,16 @@ export function getSignalStats(signalId: string, params: GetSignalStatsParams) {
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
   })
+}
+
+export type StatsLayoutPayload = Pick<StatsLayout, 'order' | 'hidden'>
+
+export function saveStatsLayout(signalId: string, payload: StatsLayoutPayload) {
+  return api.put<StatsLayout>(`analytics/signals/${signalId}/stats/layout/`, payload)
+}
+
+export function resetStatsLayout(signalId: string) {
+  return api.delete<StatsLayout>(`analytics/signals/${signalId}/stats/layout/`)
 }
 
 export type CreateAnalyticsBoardPayload = Pick<AnalyticsBoard, 'name'>

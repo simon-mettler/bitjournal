@@ -33,7 +33,16 @@ export interface SignalStatsHeatmapPoint {
   value: number
 }
 
+export type StatsWidgetKey = WidgetCalculation | 'timeseries' | 'day_of_week' | 'heatmap'
+
+export interface StatsLayout {
+  order: StatsWidgetKey[]
+  hidden: StatsWidgetKey[]
+  customized: boolean
+}
+
 export interface SignalStats {
+  layout: StatsLayout
   signal: {
     id: string
     summary_method: 'total' | 'average'

@@ -32,3 +32,12 @@ class WidgetTimeframe(models.TextChoices):
 class WidgetChartType(models.TextChoices):
     BAR = 'bar', 'Bar'
     LINE = 'line', 'Line'
+
+
+class StatsWidget(models.TextChoices):
+    TOTAL = 'total', 'Total'
+    DAILY_AVERAGE = 'daily_average', 'Daily average'
+    AVERAGE = 'average', 'Average per entry'
+    TIMESERIES = 'timeseries', 'Over time'
+    DAY_OF_WEEK = 'day_of_week', 'By day of week'
+    HEATMAP = 'heatmap', 'By day & hour'

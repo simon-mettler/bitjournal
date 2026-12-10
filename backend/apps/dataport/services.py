@@ -10,7 +10,12 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 
-from apps.analytics.models import AnalyticsBoard, AnalyticsWidget, AnalyticsWidgetSignal
+from apps.analytics.models import (
+    AnalyticsBoard,
+    AnalyticsWidget,
+    AnalyticsWidgetSignal,
+    SignalStatsLayout,
+)
 from apps.analytics.widget_types import WIDGET_TYPES
 from apps.boards.models import BoardSignal, SignalBoard
 from apps.events.models import Event, SignalEntry
@@ -18,13 +23,14 @@ from apps.places.models import Place
 from apps.signals.models import Signal, SignalCategory, SignalRangeConfig, SignalValueConfig
 
 FORMAT = 'bitjournal-export'
-VERSION = 6
+VERSION = 7
 
 SIGNAL_FIELDS = ('name', 'type', 'icon', 'color', 'summary_method', 'empty_days_as_zero', 'is_archived')
 RANGE_FIELDS = ('min_value', 'max_value', 'min_label', 'max_label')
 WIDGET_FIELDS = (
     'order', 'type', 'title', 'config', 'timeframe', 'period_start', 'days',
 )
+STATS_LAYOUT_FIELDS = ('order', 'hidden')
 BATCH_SIZE = 1000
 
 
@@ -45,7 +51,7 @@ def _seconds(value):
 
 
 def export_user(user) -> dict:
-    signals = user.signals.select_related('range_config', 'value_config')
+    signals = user.signals.select_related('range_config', 'value_config', 'stats_layout')
     boards = user.boards.prefetch_related('board_signals')
     analytics_boards = user.analytics_boards.prefetch_related('widgets__widget_signals')
     events = user.events.prefetch_related('entries')
@@ -57,7 +63,10 @@ def export_user(user) -> dict:
             **_fields(signal, SIGNAL_FIELDS),
             'range': None,
             'value': None,
+            'stats_layout': None,
         }
+        if hasattr(signal, 'stats_layout'):
+            data['stats_layout'] = _fields(signal.stats_layout, STATS_LAYOUT_FIELDS)
         if hasattr(signal, 'range_config'):
             cfg = signal.range_config
             data['range'] = {
@@ -180,6 +189,9 @@ def _import(user, data):
         for config in ('range_config', 'value_config'):
             if hasattr(signal, config):
                 _save(getattr(signal, config))
+        if s['stats_layout']:
+            _save(SignalStatsLayout(
+                signal=signal, **{name: s['stats_layout'][name] for name in STATS_LAYOUT_FIELDS}))
         signals[s['id']] = signal
 
     for b in data['boards']:

@@ -14,6 +14,7 @@ from .choices import (
     WidgetTimeframe,
     WidgetType,
 )
+from .stats_layout import check_layout
 from .widget_types import WIDGET_TYPES
 
 
@@ -123,6 +124,20 @@ class AnalyticsWidgetSignal(models.Model):
 
     def __str__(self):
         return f"{self.signal.name} in {self.widget.title}"
+
+
+class SignalStatsLayout(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid7, editable=False)
+    signal = models.OneToOneField(
+        'signals.Signal', on_delete=models.CASCADE, related_name='stats_layout')
+    order = models.JSONField(default=list, blank=True)
+    hidden = models.JSONField(default=list, blank=True)
+
+    def __str__(self):
+        return f"Stats layout of {self.signal.name}"
+
+    def clean(self):
+        check_layout(self.order, self.hidden)
 
 
 WIDGET_SIGNALS_PREFETCH = models.Prefetch(
