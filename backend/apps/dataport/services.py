@@ -10,14 +10,15 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 
-from apps.analytics.models import AnalyticsBoard, AnalyticsWidget
+from apps.analytics.models import AnalyticsBoard, AnalyticsWidget, AnalyticsWidgetSignal
+from apps.analytics.widget_types import WIDGET_TYPES
 from apps.boards.models import BoardSignal, SignalBoard
 from apps.events.models import Event, SignalEntry
 from apps.places.models import Place
 from apps.signals.models import Signal, SignalCategory, SignalRangeConfig, SignalValueConfig
 
 FORMAT = 'bitjournal-export'
-VERSION = 5
+VERSION = 6
 
 SIGNAL_FIELDS = ('name', 'type', 'icon', 'color', 'summary_method', 'empty_days_as_zero', 'is_archived')
 RANGE_FIELDS = ('min_value', 'max_value', 'min_label', 'max_label')
@@ -46,7 +47,7 @@ def _seconds(value):
 def export_user(user) -> dict:
     signals = user.signals.select_related('range_config', 'value_config')
     boards = user.boards.prefetch_related('board_signals')
-    analytics_boards = user.analytics_boards.prefetch_related('widgets')
+    analytics_boards = user.analytics_boards.prefetch_related('widgets__widget_signals')
     events = user.events.prefetch_related('entries')
 
     def export_signal(signal):
@@ -72,7 +73,7 @@ def export_user(user) -> dict:
         return {
             **_fields(widget, WIDGET_FIELDS),
             'config': widget.settings,
-            'signal': str(widget.signal_id),
+            'signals': [str(link.signal_id) for link in widget.widget_signals.all()],
             'period_start': widget.period_start and widget.period_start.isoformat(),
         }
 
@@ -189,12 +190,17 @@ def _import(user, data):
     for b in data['analytics_boards']:
         board = _save(AnalyticsBoard(user=user, name=b['name'], order=b['order']))
         for w in b['widgets']:
-            _save(AnalyticsWidget(
+            widget = _save(AnalyticsWidget(
                 board=board,
-                signal=signals[w['signal']],
                 **{name: w[name] for name in WIDGET_FIELDS if name != 'period_start'},
                 period_start=w['period_start'] and date.fromisoformat(w['period_start']),
             ))
+            definition = WIDGET_TYPES[w['type']]
+            if not 1 <= len(w['signals']) <= definition.max_signals:
+                raise ValueError('wrong number of signals for the widget')
+            definition.check_signals([signals[signal_id] for signal_id in w['signals']])
+            for order, signal_id in enumerate(w['signals']):
+                _save(AnalyticsWidgetSignal(widget=widget, signal=signals[signal_id], order=order))
 
     places = {
         p['id']: _save(Place(

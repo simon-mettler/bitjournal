@@ -39,16 +39,6 @@ export function calculationOptions(signal: Signal | undefined) {
   return availableCalculations(signal).map((value) => ({ value, label: SHORT_LABELS[value] }))
 }
 
-export function calculationHint(calculation: WidgetCalculation, signal: Signal | undefined) {
-  if (calculation === 'total') return 'All entries added up.'
-  if (calculation === 'average') return 'The mean of all entries.'
-  if (!signal) return 'The mean of the daily values.'
-  const daily = signal.summary_method === 'average' ? 'average' : 'total'
-  return countsEmptyDaysAsZero(signal)
-    ? `Each day's ${daily}, averaged over days. Days without entries count as 0.`
-    : `Each day's ${daily}, averaged over the days with entries.`
-}
-
 export function isLevel(signal: Signal, calculation: WidgetCalculation): boolean {
   return (
     calculation === 'average' ||

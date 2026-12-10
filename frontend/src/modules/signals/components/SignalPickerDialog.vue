@@ -13,6 +13,8 @@ const props = withDefaults(
     multiple?: boolean
     title?: string
     allowCreate?: boolean
+    maxSelect?: number
+    disabledReason?: (signal: Signal, picked: Signal[]) => string | null
   }>(),
   { excludeIds: () => [], multiple: true },
 )
@@ -50,7 +52,19 @@ function onCreate() {
   search.value = ''
 }
 
+const picked = computed(() =>
+  [...selectedIds.value].flatMap((id) => allSignals.value.find((s) => s.id === id) ?? []),
+)
+
+function rowDisabled(signal: Signal): string | null {
+  if (selectedIds.value.has(signal.id)) return null
+  const others = picked.value
+  if (props.maxSelect !== undefined && others.length >= props.maxSelect) return 'Limit reached'
+  return props.disabledReason?.(signal, others) ?? null
+}
+
 function onRowClick(signal: Signal) {
+  if (rowDisabled(signal)) return
   if (!props.multiple) return confirmAdd([signal])
   if (selectedIds.value.has(signal.id)) selectedIds.value.delete(signal.id)
   else selectedIds.value.add(signal.id)
@@ -78,12 +92,13 @@ onMounted(loadSignals)
         v-for="signal in filteredSignals"
         :key="signal.id"
         class="picker-row"
-        :class="{ selected: selectedIds.has(signal.id) }"
+        :class="{ selected: selectedIds.has(signal.id), disabled: rowDisabled(signal) }"
+        :aria-disabled="rowDisabled(signal) !== null"
         @click="onRowClick(signal)"
         @mousedown.prevent
       >
         <span class="picker-name">{{ signal.name }}</span>
-        <span class="picker-type">{{ signal.type }}</span>
+        <span class="picker-type">{{ rowDisabled(signal) ?? signal.type }}</span>
       </li>
       <li v-if="filteredSignals.length === 0" class="empty-state">No signals found.</li>
     </ul>
@@ -97,7 +112,7 @@ onMounted(loadSignals)
         v-if="multiple"
         variant="primary"
         :disabled="selectedIds.size === 0"
-        @click="confirmAdd(allSignals.filter((s) => selectedIds.has(s.id)))"
+        @click="confirmAdd(picked)"
       >
         Add {{ selectedIds.size || '' }}
       </Button>
@@ -125,6 +140,15 @@ onMounted(loadSignals)
 
 .picker-row:hover {
   background-color: var(--color-primary-soft);
+}
+
+.picker-row.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.picker-row.disabled:hover {
+  background-color: transparent;
 }
 
 .picker-row.selected {

@@ -33,8 +33,8 @@ def populated(user):
         BoardSignal.objects.create(board=board, signal=signal, order=order)
 
     dashboard = AnalyticsBoard.objects.create(user=user, name='Overview')
-    AnalyticsWidget.objects.create(
-        board=dashboard, signal=mood, title='Mood', timeframe='last_days', days=7,
+    AnalyticsWidget.objects.create_with_signals(
+        [mood], board=dashboard, title='Mood', timeframe='last_days', days=7,
     )
 
     home = Place.objects.create(
@@ -118,7 +118,7 @@ def test_invalid_import_changes_nothing(populated):
     assert SignalEntry.objects.filter(event__user=populated).count() == 2
 
 
-@pytest.mark.parametrize('version', [4, 6])
+@pytest.mark.parametrize('version', [5, 7])
 def test_rejects_other_versions(populated, version):
     exported = export_user(populated) | {'version': version}
     with pytest.raises(InvalidExport):
@@ -142,6 +142,72 @@ def test_import_keeps_settings_that_no_longer_fit_the_signal(populated):
     Signal.objects.get(user=populated, name='Mood').range_config.delete()
     import_user(populated, export_user(populated))
     assert AnalyticsWidget.objects.get(board__user=populated).config == {'calculation': 'average'}
+
+
+def test_export_lists_the_signals_of_a_widget(populated):
+    widget = export_user(populated)['analytics_boards'][0]['widgets'][0]
+    mood = Signal.objects.get(user=populated, name='Mood')
+    assert widget['signals'] == [str(mood.id)] and 'signal' not in widget
+
+
+@pytest.mark.parametrize('count', [0, 2])
+def test_rejects_a_widget_with_the_wrong_number_of_signals(populated, count):
+    exported = export_user(populated)
+    widget = exported['analytics_boards'][0]['widgets'][0]
+    widget['signals'] = (widget['signals'] * 2)[:count] if count else []
+    exported['signals'].append(dict(exported['signals'][0], name='Copy'))
+    if count == 2:
+        widget['signals'][1] = next(s['id'] for s in exported['signals'] if s['name'] == 'Copy')
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+    assert AnalyticsWidget.objects.filter(board__user=populated).count() == 1
+
+
+def test_rejects_a_widget_with_an_unknown_signal(populated):
+    exported = export_user(populated)
+    exported['analytics_boards'][0]['widgets'][0]['signals'] = ['nope']
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+
+
+def stacked_export(populated, count):
+    """The export of a user with a stacked widget of `count` signals (km values)."""
+    board = AnalyticsBoard.objects.get(user=populated)
+    signals = []
+    for n in range(count):
+        signal = Signal.objects.create(user=populated, name=f'Km {n}', type=SignalType.VALUE)
+        SignalValueConfig.objects.create(signal=signal, unit='km')
+        signals.append(signal)
+    AnalyticsWidget.objects.create_with_signals(
+        signals, board=board, title='Stack', type='stacked', timeframe='this_week', config={})
+    return export_user(populated)
+
+
+def test_stacks_survive_a_round_trip_in_order(populated):
+    exported = stacked_export(populated, 3)
+    import_user(populated, json.loads(json.dumps(exported)))
+    widget = AnalyticsWidget.objects.get(board__user=populated, type='stacked')
+    assert [signal.name for signal in widget.signals] == ['Km 0', 'Km 1', 'Km 2']
+
+
+def test_rejects_a_stack_of_durations_and_numbers(populated):
+    exported = stacked_export(populated, 2)
+    run = next(s for s in exported['signals'] if s['name'] == 'Run')  # a duration
+    widget = next(w for w in exported['analytics_boards'][0]['widgets'] if w['type'] == 'stacked')
+    widget['signals'][1] = run['id']
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+
+
+def test_import_keeps_a_stack_with_one_signal_left(populated):
+    exported = stacked_export(populated, 1)
+    import_user(populated, exported)
+    assert AnalyticsWidget.objects.filter(board__user=populated, type='stacked').count() == 1
+
+
+def test_rejects_a_stack_of_six(populated):
+    with pytest.raises(InvalidExport):
+        import_user(populated, stacked_export(populated, 6))
 
 
 def upload(data, password='x'):

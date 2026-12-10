@@ -68,6 +68,10 @@ export interface ValueWidgetConfig {
   calculation: WidgetCalculation
 }
 
+export interface StackedWidgetConfig {
+  show_average: boolean
+}
+
 export interface TimeseriesWidgetConfig {
   calculation: WidgetCalculation
   chart_type: WidgetChartType
@@ -78,6 +82,7 @@ export interface TimeseriesWidgetConfig {
 export interface WidgetConfigByType {
   value: ValueWidgetConfig
   timeseries: TimeseriesWidgetConfig
+  stacked: StackedWidgetConfig
 }
 
 export type WidgetType = keyof WidgetConfigByType
@@ -87,7 +92,7 @@ interface AnalyticsWidgetBase {
   id: string
   order: number
   title: string
-  signal: Signal
+  signals: Signal[]
   timeframe: WidgetTimeframe
   period_start: string | null
   days: number | null
@@ -108,6 +113,14 @@ export interface AnalyticsBoard {
   created_at: string
 }
 
+// Totals of several signals per step.
+export interface StackedTimeseries {
+  step: 'day' | 'week'
+  points: Pick<SignalStatsTimeseriesPoint, 'start' | 'end' | 'partial'>[]
+  series: { signal_id: string; values: (number | null)[] }[]
+  total_trend: (number | null)[] | null
+}
+
 export interface AnalyticsWidgetValue {
   widget_id: string
   value: number | null
@@ -116,5 +129,5 @@ export interface AnalyticsWidgetValue {
     start: string
     end: string
   }
-  timeseries: SignalStatsTimeseries | null
+  timeseries: SignalStatsTimeseries | StackedTimeseries | null
 }

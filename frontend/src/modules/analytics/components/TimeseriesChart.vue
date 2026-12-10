@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import Chart from '@/shared/ui/components/Chart.vue'
 import { chartColors, signalColor } from '@/modules/analytics/chartColors'
 import {
+  averageLineSeries,
   categoryAxis,
   valueAxisBounds,
   valueTooltip,
@@ -126,18 +127,7 @@ const option = computed<EChartsOption>(() => ({
   series: [
     mainSeries.value,
     ...(props.showAverage
-      ? [
-          {
-            name: trendName.value,
-            type: 'line' as const,
-            data: lineData(trendValues.value),
-            ...lineSymbolOptions,
-            connectNulls: connectsGaps.value,
-            symbolSize: 5,
-            itemStyle: { color: chartColors.primary },
-            lineStyle: { width: 2, color: chartColors.primary, type: 'dashed' as const },
-          },
-        ]
+      ? [averageLineSeries(trendName.value, trendValues.value, connectsGaps.value)]
       : []),
   ],
 }))

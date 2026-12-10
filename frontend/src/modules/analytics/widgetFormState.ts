@@ -5,7 +5,7 @@ import { widgetDefinition } from './widgetRegistry'
 export interface WidgetFormState {
   type: WidgetType
   title: string
-  signalId: string | undefined
+  signalIds: string[]
   config: WidgetConfig
   timeframe: WidgetTimeframe
   periodStart: string | undefined
@@ -16,7 +16,7 @@ export function defaultWidgetFormState(type: WidgetType = 'value'): WidgetFormSt
   return {
     type,
     title: '',
-    signalId: undefined,
+    signalIds: [],
     config: widgetDefinition(type).defaultConfig(),
     timeframe: 'this_week',
     periodStart: undefined,
@@ -28,7 +28,7 @@ export function widgetToFormState(widget: AnalyticsWidget): WidgetFormState {
   return {
     type: widget.type,
     title: widget.title,
-    signalId: widget.signal.id,
+    signalIds: widget.signals.map((signal) => signal.id),
     config: { ...widget.config },
     timeframe: widget.timeframe,
     periodStart: widget.period_start ?? undefined,
@@ -36,14 +36,11 @@ export function widgetToFormState(widget: AnalyticsWidget): WidgetFormState {
   }
 }
 
-export function formStateToPayload(
-  state: WidgetFormState,
-  signalId: string,
-): AnalyticsWidgetPayload {
+export function formStateToPayload(state: WidgetFormState): AnalyticsWidgetPayload {
   return {
     type: state.type,
     title: state.title.trim(),
-    signal_id: signalId,
+    signal_ids: state.signalIds,
     config: state.config,
     timeframe: state.timeframe,
     period_start: state.periodStart ?? null,

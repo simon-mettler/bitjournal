@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
 
+from apps.signals.models import SignalType
+
 from .calculations import available_calculations
 from .choices import WidgetCalculation, WidgetChartType, WidgetTimeframe, WidgetType
 
@@ -28,6 +30,8 @@ class Setting:
 
 class WidgetDefinition:
     settings: dict[str, Setting] = {}
+    min_signals = 1
+    max_signals = 1
     excluded_timeframes: tuple[str, ...] = ()
     excluded_timeframe_message = ''
 
@@ -36,7 +40,7 @@ class WidgetDefinition:
 
     def clean_config(self, config) -> dict:
         """
-        Checks the shape of a config and fills in defaults. Does not look at the signal:
+        Checks the shape of a config and fills in defaults. Does not look at the signals:
         signals can be edited later, so stored widgets (and imports) must stay valid.
         """
         if not isinstance(config, dict):
@@ -48,10 +52,25 @@ class WidgetDefinition:
                 raise ValidationError(f'Invalid value for widget setting "{key}".')
         return self.with_defaults(config)
 
-    def config_for_signal(self, config: dict, signal) -> dict:
-        if 'calculation' in config and config['calculation'] not in available_calculations(signal):
-            raise ValidationError('This calculation is not available for the signal.')
+    def check_signals(self, signals: list) -> None:
+        """
+        Which signals can share a widget.
+        """
+
+    def config_for_signals(self, config: dict, signals: list) -> dict:
+        """Applied when a user saves a widget: reject what doesn't fit its signals."""
+        if not self.min_signals <= len(signals) <= self.max_signals:
+            raise ValidationError(self.signal_count_message())
+        if 'calculation' in config and any(
+                config['calculation'] not in available_calculations(signal) for signal in signals):
+            raise ValidationError('This calculation is not available for the signals.')
+        self.check_signals(signals)
         return config
+
+    def signal_count_message(self) -> str:
+        if self.min_signals == self.max_signals:
+            return f'This widget needs exactly {self.max_signals} signal(s).'
+        return f'This widget needs {self.min_signals} to {self.max_signals} signals.'
 
     def data(self, widget_data) -> dict:
         """The type specific part of a widget's values, see services.WidgetData."""
@@ -89,7 +108,25 @@ class TimeseriesDefinition(WidgetDefinition):
         return {'value': None, 'timeseries': widget_data.timeseries()}
 
 
+class StackedDefinition(WidgetDefinition):
+    """The totals of several signals, ignoring their summary method, added up in each step."""
+
+    settings = {'show_average': Setting(True)}
+    min_signals = 2
+    max_signals = 5
+    excluded_timeframes = (WidgetTimeframe.TODAY, WidgetTimeframe.YESTERDAY)
+    excluded_timeframe_message = 'Stacked widgets need a timeframe of more than one day.'
+
+    def check_signals(self, signals):
+        if len({signal.type == SignalType.DURATION for signal in signals}) > 1:
+            raise ValidationError('Durations can only be stacked with durations.')
+
+    def data(self, widget_data):
+        return widget_data.stacked()
+
+
 WIDGET_TYPES: dict[str, WidgetDefinition] = {
     WidgetType.VALUE: ValueDefinition(),
     WidgetType.TIMESERIES: TimeseriesDefinition(),
+    WidgetType.STACKED: StackedDefinition(),
 }

@@ -15,7 +15,7 @@ const hasNoEntries = computed(
   () =>
     props.data?.count === 0 &&
     !(
-      showsEmptyDaysAsZero(props.widget.signal, props.widget.config.calculation) &&
+      showsEmptyDaysAsZero(props.widget.signals[0], props.widget.config.calculation) &&
       props.data.value !== null
     ),
 )
@@ -23,7 +23,7 @@ const hasNoEntries = computed(
 const parts = computed<StatPart[]>(() => {
   if (!props.data) return [{ text: '…' }]
   if (hasNoEntries.value || props.data.value === null) return [{ text: '–' }]
-  return formatStatParts(props.widget.signal, props.data.value)
+  return formatStatParts(props.widget.signals[0], props.data.value)
 })
 
 const label = computed(() =>
@@ -32,7 +32,7 @@ const label = computed(() =>
 </script>
 
 <template>
-  <StatValue class="widget-value" :style="{ color: widget.signal.color }" :parts="parts" />
+  <StatValue class="widget-value" :style="{ color: widget.signals[0].color }" :parts="parts" />
   <WidgetMeta>{{ label }} · {{ formatWidgetTimeframe(widget) }}</WidgetMeta>
 </template>
 

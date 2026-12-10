@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { Check, GripVertical, MoreVertical, Pencil, X } from '@lucide/vue'
+import { Check, GripVertical, Layers, MoreVertical, Pencil, X } from '@lucide/vue'
 import AppShellHeader from '@/shared/ui/layout/AppShellHeader.vue'
 import Header from '@/shared/ui/components/Header.vue'
 import Button from '@/shared/ui/components/Button.vue'
@@ -232,11 +232,18 @@ onMounted(async () => {
           <span v-if="editing" class="widget-handle" aria-hidden="true" @click.stop>
             <GripVertical :size="18" />
           </span>
+          <Layers
+            v-if="widget.signals.length > 1"
+            class="widget-icon neutral"
+            :size="18"
+            aria-hidden="true"
+          />
           <component
-            :is="resolveIcon(widget.signal.icon)"
+            :is="resolveIcon(widget.signals[0].icon)"
+            v-else
             class="widget-icon"
             :size="18"
-            :style="{ color: widget.signal.color }"
+            :style="{ color: widget.signals[0].color }"
           />
           <span class="widget-title">{{ widget.title }}</span>
           <IconButton
@@ -359,6 +366,10 @@ onMounted(async () => {
 
 .widget-icon {
   flex-shrink: 0;
+}
+
+.widget-icon.neutral {
+  color: var(--input-color-label);
 }
 
 .widget-title {

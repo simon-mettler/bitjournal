@@ -1,6 +1,7 @@
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 
 from apps.signals.models import Signal
@@ -19,6 +20,9 @@ def validate_tz_name(value):
     return value
 
 
+MAX_WIDGET_SIGNALS = 5
+
+
 class SignalStatsQuerySerializer(serializers.Serializer):
     timeframe = serializers.ChoiceField(choices=TIMEFRAMES)
     period_start = serializers.DateField()
@@ -31,13 +35,13 @@ class TimezoneQuerySerializer(serializers.Serializer):
 
 
 class AnalyticsWidgetSerializer(serializers.ModelSerializer):
-    signal = SignalSerializer(read_only=True)
+    signals = SignalSerializer(many=True, read_only=True)
     config = serializers.JSONField(source='settings', read_only=True)
 
     class Meta:
         model = AnalyticsWidget
         fields = [
-            'id', 'order', 'type', 'title', 'signal', 'config', 'timeframe', 'period_start', 'days',
+            'id', 'order', 'type', 'title', 'signals', 'config', 'timeframe', 'period_start', 'days',
         ]
 
 
@@ -56,21 +60,29 @@ class AnalyticsBoardCreateSerializer(serializers.ModelSerializer):
 
 
 class AnalyticsWidgetWriteSerializer(serializers.ModelSerializer):
-    signal_id = serializers.PrimaryKeyRelatedField(source='signal', queryset=Signal.objects.none())
+    signal_ids = serializers.PrimaryKeyRelatedField(
+        source='signal_list', many=True, queryset=Signal.objects.none(), allow_empty=False)
     config = serializers.JSONField()
 
     class Meta:
         model = AnalyticsWidget
-        fields = ['type', 'title', 'config', 'timeframe', 'period_start', 'days', 'signal_id']
+        fields = ['type', 'title', 'config', 'timeframe', 'period_start', 'days', 'signal_ids']
         extra_kwargs = {'days': {'min_value': 1, 'max_value': 1095}}
 
     def get_fields(self):
         fields = super().get_fields()
         user = self.context['request'].user
-        fields['signal_id'].queryset = Signal.objects.filter(user=user)
+        fields['signal_ids'].child_relation.queryset = Signal.objects.filter(user=user)
         if 'board_id' in fields:
             fields['board_id'].queryset = AnalyticsBoard.objects.filter(user=user)
         return fields
+
+    def validate_signal_ids(self, signals):
+        if len({signal.pk for signal in signals}) != len(signals):
+            raise serializers.ValidationError('Duplicate signals.')
+        if len(signals) > MAX_WIDGET_SIGNALS:
+            raise serializers.ValidationError(f'At most {MAX_WIDGET_SIGNALS} signals.')
+        return signals
 
     def validate(self, attrs):
         timeframe = attrs['timeframe']
@@ -90,10 +102,24 @@ class AnalyticsWidgetWriteSerializer(serializers.ModelSerializer):
             attrs['days'] = None
         try:
             config = definition.clean_config(attrs['config'])
-            attrs['config'] = definition.config_for_signal(config, attrs['signal'])
+            attrs['config'] = definition.config_for_signals(config, attrs['signal_list'])
         except DjangoValidationError as e:
             raise serializers.ValidationError({'config': e.messages})
         return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        signals = validated_data.pop('signal_list')
+        return AnalyticsWidget.objects.create_with_signals(signals, **validated_data)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        signals = validated_data.pop('signal_list')
+        for name, value in validated_data.items():
+            setattr(instance, name, value)
+        instance.save()
+        instance.set_signals(signals)
+        return instance
 
 
 class AnalyticsWidgetCreateSerializer(AnalyticsWidgetWriteSerializer):

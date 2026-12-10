@@ -159,8 +159,8 @@ def test_changing_the_summary_method_keeps_the_stored_calculation(user):
     today = datetime.now(TZ).date()
     log(user, signal, today - timedelta(days=1), 2, 4)
     board = AnalyticsBoard.objects.create(user=user, name='B')
-    widget = AnalyticsWidget.objects.create(
-        board=board, signal=signal, config={'calculation': 'daily_average'},
+    widget = AnalyticsWidget.objects.create_with_signals(
+        [signal], board=board, config={'calculation': 'daily_average'},
         timeframe=WidgetTimeframe.LAST_DAYS, days=2)
     assert get_widget_values(widget, user, TZ)['value'] == 6
     signal.summary_method = SummaryMethod.AVERAGE
@@ -175,8 +175,8 @@ def test_stored_calculation_a_tally_lacks_falls_back_to_the_default(user):
     today = datetime.now(TZ).date()
     log(user, signal, today, 1, 1)
     board = AnalyticsBoard.objects.create(user=user, name='B')
-    widget = AnalyticsWidget.objects.create(
-        board=board, signal=signal, config={'calculation': 'average'},
+    widget = AnalyticsWidget.objects.create_with_signals(
+        [signal], board=board, config={'calculation': 'average'},
         timeframe=WidgetTimeframe.TODAY)
     assert get_widget_values(widget, user, TZ)['value'] == 2
 
@@ -196,7 +196,7 @@ def test_calculations_a_widget_accepts(user, rf, widget_type, signal_type, calcu
     request = rf.post('/')
     request.user = user
     serializer = AnalyticsWidgetCreateSerializer(context={'request': request}, data={
-        'board_id': board.id, 'signal_id': signal.id, 'type': widget_type, 'title': 'W',
+        'board_id': board.id, 'signal_ids': [signal.id], 'type': widget_type, 'title': 'W',
         'config': {'calculation': calculation}, 'timeframe': 'this_week',
     })
     assert serializer.is_valid() == valid
@@ -257,8 +257,8 @@ def test_value_widget_of_a_period_without_entries(user, calculation, expected):
     today = datetime.now(TZ).date()
     log(user, signal, today - timedelta(days=30), 5)
     board = AnalyticsBoard.objects.create(user=user, name='B')
-    widget = AnalyticsWidget.objects.create(
-        board=board, signal=signal, config={'calculation': calculation},
+    widget = AnalyticsWidget.objects.create_with_signals(
+        [signal], board=board, config={'calculation': calculation},
         timeframe=WidgetTimeframe.LAST_DAYS, days=7)
     result = get_widget_values(widget, user, TZ)
     assert (result['value'], result['count']) == (expected, 0)
