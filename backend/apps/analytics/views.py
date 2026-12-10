@@ -12,7 +12,12 @@ from rest_framework.views import APIView
 from apps.signals.models import Signal
 
 from .calculations import available_calculations
-from .models import WIDGET_SIGNALS_PREFETCH, AnalyticsBoard, AnalyticsWidget
+from .models import (
+    WIDGET_SIGNALS_PREFETCH,
+    AnalyticsBoard,
+    AnalyticsWidget,
+    SignalStatsLayout,
+)
 from .serializers import (
     AnalyticsBoardCreateSerializer,
     AnalyticsBoardReorderSerializer,
@@ -21,10 +26,12 @@ from .serializers import (
     AnalyticsWidgetCreateSerializer,
     AnalyticsWidgetSerializer,
     AnalyticsWidgetWriteSerializer,
+    SignalStatsLayoutSerializer,
     SignalStatsQuerySerializer,
     TimezoneQuerySerializer,
 )
 from .services import get_signal_stats, get_widget_values, resolve_period
+from .stats_layout import resolve_layout
 
 
 class SignalStatsView(APIView):
@@ -56,8 +63,26 @@ class SignalStatsView(APIView):
                 'end': period.end_local.isoformat(),
                 'timeframe': period.timeframe,
             },
+            'layout': resolve_layout(signal, getattr(signal, 'stats_layout', None)),
             **stats,
         })
+
+
+class SignalStatsLayoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request, signal_id):
+        signal = get_object_or_404(Signal, pk=signal_id, user=request.user)
+        serializer = SignalStatsLayoutSerializer(data=request.data, context={'signal': signal})
+        serializer.is_valid(raise_exception=True)
+        layout, _ = SignalStatsLayout.objects.update_or_create(
+            signal=signal, defaults=serializer.validated_data)
+        return Response(resolve_layout(signal, layout))
+
+    def delete(self, request, signal_id):
+        signal = get_object_or_404(Signal, pk=signal_id, user=request.user)
+        SignalStatsLayout.objects.filter(signal=signal).delete()
+        return Response(resolve_layout(signal, None))
 
 
 class AnalyticsBoardViewSet(viewsets.ModelViewSet):

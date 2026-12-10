@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
-from apps.analytics.models import AnalyticsBoard, AnalyticsWidget
+from apps.analytics.models import AnalyticsBoard, AnalyticsWidget, SignalStatsLayout
 from apps.boards.models import BoardSignal, SignalBoard
 from apps.events.models import Event, SignalEntry
 from apps.places.models import Place
@@ -24,6 +24,7 @@ def populated(user):
     SignalRangeConfig.objects.create(signal=mood, min_value=1, max_value=5)
     weight = Signal.objects.create(user=user, name='Weight', type=SignalType.VALUE)
     SignalValueConfig.objects.create(signal=weight, unit='kg')
+    SignalStatsLayout.objects.create(signal=weight, order=['heatmap', 'total'], hidden=['total'])
     run = Signal.objects.create(
         user=user, name='Run', type=SignalType.DURATION,
         summary_method='average', empty_days_as_zero=True)
@@ -118,7 +119,28 @@ def test_invalid_import_changes_nothing(populated):
     assert SignalEntry.objects.filter(event__user=populated).count() == 2
 
 
-@pytest.mark.parametrize('version', [5, 7])
+def test_round_trip_keeps_stats_layouts(populated):
+    other = get_user_model().objects.create_user(email='d@example.com', password='x')
+    import_user(other, json.loads(json.dumps(export_user(populated))))
+    layout = SignalStatsLayout.objects.get(signal__user=other)
+    assert (layout.signal.name, layout.order, layout.hidden) == (
+        'Weight', ['heatmap', 'total'], ['total'])
+
+
+@pytest.mark.parametrize('layout', [
+    {'order': ['pie'], 'hidden': []},
+    {'order': 'total', 'hidden': []},
+    {'order': [], 'hidden': ['total']},
+    {'order': []},
+])
+def test_rejects_invalid_stats_layout(populated, layout):
+    exported = export_user(populated)
+    exported['signals'][0]['stats_layout'] = layout
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+
+
+@pytest.mark.parametrize('version', [6, 8])
 def test_rejects_other_versions(populated, version):
     exported = export_user(populated) | {'version': version}
     with pytest.raises(InvalidExport):

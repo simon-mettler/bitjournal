@@ -7,8 +7,10 @@ from rest_framework import serializers
 from apps.signals.models import Signal
 from apps.signals.serializers import SignalSerializer
 
+from .choices import StatsWidget
 from .models import AnalyticsBoard, AnalyticsWidget, WidgetCalculation, WidgetTimeframe, WidgetType
 from .services import TIMEFRAMES
+from .stats_layout import available_widgets, check_layout
 from .widget_types import WIDGET_TYPES
 
 
@@ -28,6 +30,21 @@ class SignalStatsQuerySerializer(serializers.Serializer):
     period_start = serializers.DateField()
     tz = serializers.CharField(validators=[validate_tz_name])
     calculation = serializers.ChoiceField(choices=WidgetCalculation.choices, required=False)
+
+
+class SignalStatsLayoutSerializer(serializers.Serializer):
+    order = serializers.ListField(child=serializers.ChoiceField(choices=StatsWidget.choices))
+    hidden = serializers.ListField(child=serializers.ChoiceField(choices=StatsWidget.choices))
+
+    def validate(self, attrs):
+        try:
+            check_layout(attrs['order'], attrs['hidden'])
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.messages)
+        if set(attrs['order']) - set(available_widgets(self.context['signal'])):
+            raise serializers.ValidationError(
+                {'order': 'These widgets are not all available for the signal.'})
+        return attrs
 
 
 class TimezoneQuerySerializer(serializers.Serializer):

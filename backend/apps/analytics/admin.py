@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AnalyticsBoard, AnalyticsWidget, AnalyticsWidgetSignal
+from .models import AnalyticsBoard, AnalyticsWidget, AnalyticsWidgetSignal, SignalStatsLayout
 
 
 class AnalyticsWidgetSignalInline(admin.TabularInline):
@@ -14,3 +14,4 @@ class AnalyticsWidgetAdmin(admin.ModelAdmin):
 
 
 admin.site.register(AnalyticsBoard)
+admin.site.register(SignalStatsLayout)

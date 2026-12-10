@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { Check, GripVertical, Layers, MoreVertical, Pencil, X } from '@lucide/vue'
+import { Check, Layers, MoreVertical, Pencil, X } from '@lucide/vue'
 import AppShellHeader from '@/shared/ui/layout/AppShellHeader.vue'
 import Header from '@/shared/ui/components/Header.vue'
 import Button from '@/shared/ui/components/Button.vue'
@@ -12,6 +12,8 @@ import BoardTabs from '@/shared/ui/components/BoardTabs.vue'
 import AlertDialog from '@/shared/ui/components/AlertDialog.vue'
 import DropdownMenu from '@/shared/ui/components/DropdownMenu.vue'
 import type { DropdownMenuOption } from '@/shared/ui/components/DropdownMenu.vue'
+import WidgetFrame from '@/modules/analytics/components/WidgetFrame.vue'
+import WidgetGrid from '@/modules/analytics/components/WidgetGrid.vue'
 import {
   createAnalyticsBoard,
   deleteAnalyticsBoard,
@@ -31,7 +33,6 @@ import type {
 import { useToast } from '@/shared/lib/useToast'
 import { enqueueBoardWrite } from '@/shared/lib/boardWriteQueue'
 import { resolveIcon } from '@/shared/lib/iconRegistry'
-import { useSortableList } from '@/shared/lib/useSortableList'
 
 const router = useRouter()
 const toaster = useToast()
@@ -100,8 +101,6 @@ function describeBoardDelete(board: AnalyticsBoard) {
 
 // WIDGETS
 
-const gridEl = ref<HTMLElement | null>(null)
-
 function persistWidgetOrder() {
   const board = activeBoard.value
   if (!board) return
@@ -115,14 +114,6 @@ function persistWidgetOrder() {
     void loadBoards()
   })
 }
-
-useSortableList(gridEl, widgets, {
-  handle: '.widget-handle',
-  draggable: '.widget-card',
-  ghostClass: 'widget-ghost',
-  enabled: editing,
-  onSorted: persistWidgetOrder,
-})
 
 const widgetToDelete = ref<AnalyticsWidget | null>(null)
 const deleteWidgetOpen = ref(false)
@@ -219,19 +210,17 @@ onMounted(async () => {
     </Header>
   </AppShellHeader>
 
-  <div ref="gridEl" class="widget-grid" :class="{ editing }">
+  <WidgetGrid v-model:items="widgets" :editing="editing" @sorted="persistWidgetOrder">
     <template v-if="!loading">
-      <div
+      <WidgetFrame
         v-for="widget in widgets"
         :key="widget.id"
-        class="widget-card"
-        :class="{ editing, wide: widgetDefinition(widget.type).wide }"
+        :title="widget.title"
+        :editing="editing"
+        :wide="widgetDefinition(widget.type).wide"
         @click="editing && openWidget(widget)"
       >
-        <div class="widget-top">
-          <span v-if="editing" class="widget-handle" aria-hidden="true" @click.stop>
-            <GripVertical :size="18" />
-          </span>
+        <template #icon>
           <Layers
             v-if="widget.signals.length > 1"
             class="widget-icon neutral"
@@ -245,7 +234,8 @@ onMounted(async () => {
             :size="18"
             :style="{ color: widget.signals[0].color }"
           />
-          <span class="widget-title">{{ widget.title }}</span>
+        </template>
+        <template #actions>
           <IconButton
             v-if="editing"
             variant="tertiary"
@@ -262,13 +252,13 @@ onMounted(async () => {
               </IconButton>
             </template>
           </DropdownMenu>
-        </div>
+        </template>
         <component
           :is="widgetDefinition(widget.type).display"
           :widget="widget"
           :data="values[widget.id]"
         />
-      </div>
+      </WidgetFrame>
 
       <AddTile v-if="editing && activeBoard" class="add-widget-tile" @click="openAddWidget"
         >Add widget</AddTile
@@ -283,7 +273,7 @@ onMounted(async () => {
         <Button variant="primary" @click="openAddWidget">Add widget</Button>
       </div>
     </template>
-  </div>
+  </WidgetGrid>
 
   <AlertDialog
     v-model:open="deleteWidgetOpen"
@@ -295,73 +285,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.widget-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: var(--padding-app);
-  padding-top: 0;
-}
-
-@media (min-width: 768px) {
-  .widget-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--spacing-md);
-  }
-}
-
-@media (min-width: 1024px) {
-  .widget-grid {
-    grid-template-columns: repeat(4, 1fr);
-    grid-auto-flow: dense;
-  }
-
-  .widget-card.wide {
-    grid-column: span 2;
-  }
-}
-
-.widget-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 10px 7px 14px 14px;
-  border-radius: var(--input-radius);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.widget-card.wide {
-  grid-column: 1 / -1;
-  padding-right: 14px;
-}
-
 .widget-card.editing {
   cursor: pointer;
-}
-
-.widget-ghost {
-  opacity: 0.4;
-}
-
-.widget-top {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.widget-handle {
-  display: inline-flex;
-  padding: 8px 4px 8px 0;
-  margin: -8px 0;
-  color: var(--input-color-label);
-  cursor: grab;
-  touch-action: none;
-}
-
-.widget-handle:active {
-  cursor: grabbing;
 }
 
 .widget-icon {
@@ -372,19 +297,14 @@ onMounted(async () => {
   color: var(--input-color-label);
 }
 
-.widget-title {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .add-widget-tile {
   min-height: 112px;
+}
+
+@media (min-width: 1024px) {
+  .add-widget-tile {
+    align-self: start;
+  }
 }
 
 .empty-state {

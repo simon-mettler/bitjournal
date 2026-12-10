@@ -2,6 +2,19 @@
 
 All notable changes to bitjournal are documented in this file.
 
+## v0.1.7
+
+### Added
+
+- New widget: Stacked bar chart with up to 5 signals
+- Signal stats: hide, show and reorder the widgets of each signal's stats page
+
+### Updated
+
+- Wide widgets take up half of the dashboard's width on desktop
+- Signal stats use the wide layout on desktop, and "Total" is hidden by default for average signals
+- Exports from earlier versions can't be imported anymore
+
 ## v0.1.6
 
 ### Added

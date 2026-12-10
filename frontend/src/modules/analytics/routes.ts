@@ -11,7 +11,7 @@ const analyticsRoutes = [
     path: '/signals/:id/stats',
     name: 'signal-stats',
     component: SignalStatsView,
-    meta: { hideNav: true },
+    meta: { hideNav: true, wide: true },
   },
   {
     path: '/dashboard',
