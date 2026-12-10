@@ -32,5 +32,5 @@ watch(
 )
 
 export function signalColor(signal: Signal): string {
-  return signal.color ?? chartColors.primary
+  return signal.color || chartColors.primary
 }

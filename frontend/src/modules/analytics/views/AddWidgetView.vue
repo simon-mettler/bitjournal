@@ -26,13 +26,13 @@ const submitting = ref(false)
 const widgetFormRef = ref<InstanceType<typeof WidgetForm>>()
 
 async function submit() {
-  if (!widgetFormRef.value?.validateAll() || !form.value.signalId) return
+  if (!widgetFormRef.value?.validateAll()) return
 
   submitting.value = true
   try {
     await createAnalyticsWidget({
       board_id: boardId,
-      ...formStateToPayload(form.value, form.value.signalId),
+      ...formStateToPayload(form.value),
     })
     toaster.toast({ description: 'Widget added.', variant: 'success' })
     router.back()

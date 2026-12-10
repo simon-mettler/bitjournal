@@ -195,8 +195,10 @@ def _import(user, data):
                 **{name: w[name] for name in WIDGET_FIELDS if name != 'period_start'},
                 period_start=w['period_start'] and date.fromisoformat(w['period_start']),
             ))
-            if not 1 <= len(w['signals']) <= WIDGET_TYPES[w['type']].max_signals:
+            definition = WIDGET_TYPES[w['type']]
+            if not 1 <= len(w['signals']) <= definition.max_signals:
                 raise ValueError('wrong number of signals for the widget')
+            definition.check_signals([signals[signal_id] for signal_id in w['signals']])
             for order, signal_id in enumerate(w['signals']):
                 _save(AnalyticsWidgetSignal(widget=widget, signal=signals[signal_id], order=order))
 

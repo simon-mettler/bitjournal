@@ -4,30 +4,39 @@ import TimeseriesChart from '@/modules/analytics/components/TimeseriesChart.vue'
 import WidgetMeta from '@/modules/analytics/components/WidgetMeta.vue'
 import { CALCULATION_LABELS, showsEmptyDaysAsZero } from '@/modules/analytics/calculations'
 import { formatWidgetTimeframe } from '@/modules/analytics/format'
-import type { AnalyticsWidgetOf, AnalyticsWidgetValue } from '@/modules/analytics/types'
+import type {
+  AnalyticsWidgetOf,
+  AnalyticsWidgetValue,
+  SignalStatsTimeseries,
+} from '@/modules/analytics/types'
 
 const props = defineProps<{
   widget: AnalyticsWidgetOf<'timeseries'>
-  data?: AnalyticsWidgetValue // undefined while loading
+  data?: AnalyticsWidgetValue
 }>()
+
+const timeseries = computed<SignalStatsTimeseries | null>(() => {
+  const series = props.data?.timeseries
+  return series && !('series' in series) ? series : null
+})
 
 const hasNoEntries = computed(
   () =>
     props.data?.count === 0 &&
     !(
       showsEmptyDaysAsZero(props.widget.signals[0], props.widget.config.calculation) &&
-      props.data.timeseries?.points.some((point) => point.value !== null)
+      timeseries.value?.points.some((point) => point.value !== null)
     ),
 )
 </script>
 
 <template>
   <p v-if="hasNoEntries" class="widget-chart-placeholder">No entries in this period</p>
-  <p v-else-if="!data?.timeseries" class="widget-chart-placeholder">…</p>
+  <p v-else-if="!timeseries" class="widget-chart-placeholder">…</p>
   <TimeseriesChart
     v-else
     :signal="widget.signals[0]"
-    :timeseries="data.timeseries"
+    :timeseries="timeseries"
     :calculation="widget.config.calculation"
     :chart-type="widget.config.chart_type"
     :show-average="widget.config.show_average"

@@ -170,6 +170,46 @@ def test_rejects_a_widget_with_an_unknown_signal(populated):
         import_user(populated, exported)
 
 
+def stacked_export(populated, count):
+    """The export of a user with a stacked widget of `count` signals (km values)."""
+    board = AnalyticsBoard.objects.get(user=populated)
+    signals = []
+    for n in range(count):
+        signal = Signal.objects.create(user=populated, name=f'Km {n}', type=SignalType.VALUE)
+        SignalValueConfig.objects.create(signal=signal, unit='km')
+        signals.append(signal)
+    AnalyticsWidget.objects.create_with_signals(
+        signals, board=board, title='Stack', type='stacked', timeframe='this_week', config={})
+    return export_user(populated)
+
+
+def test_stacks_survive_a_round_trip_in_order(populated):
+    exported = stacked_export(populated, 3)
+    import_user(populated, json.loads(json.dumps(exported)))
+    widget = AnalyticsWidget.objects.get(board__user=populated, type='stacked')
+    assert [signal.name for signal in widget.signals] == ['Km 0', 'Km 1', 'Km 2']
+
+
+def test_rejects_a_stack_of_durations_and_numbers(populated):
+    exported = stacked_export(populated, 2)
+    run = next(s for s in exported['signals'] if s['name'] == 'Run')  # a duration
+    widget = next(w for w in exported['analytics_boards'][0]['widgets'] if w['type'] == 'stacked')
+    widget['signals'][1] = run['id']
+    with pytest.raises(InvalidExport):
+        import_user(populated, exported)
+
+
+def test_import_keeps_a_stack_with_one_signal_left(populated):
+    exported = stacked_export(populated, 1)
+    import_user(populated, exported)
+    assert AnalyticsWidget.objects.filter(board__user=populated, type='stacked').count() == 1
+
+
+def test_rejects_a_stack_of_six(populated):
+    with pytest.raises(InvalidExport):
+        import_user(populated, stacked_export(populated, 6))
+
+
 def upload(data, password='x'):
     return {'file': SimpleUploadedFile('e.json', json.dumps(data).encode()), 'password': password}
 

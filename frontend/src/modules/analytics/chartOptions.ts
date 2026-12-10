@@ -4,6 +4,7 @@ import { formatStatValue, formatDurationAxisLabel, durationAxisScale } from './f
 import { tooltipBesidePointer } from './tooltipPosition'
 import { chartColors } from './chartColors'
 import { isLevel } from './calculations'
+import { lineData, lineSymbolOptions } from './lineSymbols'
 import type { WidgetCalculation } from './types'
 
 export const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -18,6 +19,21 @@ export const tooltipStyle = {
   get textStyle() {
     return { color: chartColors.tooltipText, fontSize: 12 }
   },
+}
+
+// The moving average drawn over the bars or lines of a chart, the same in all of them.
+export function averageLineSeries(name: string, values: (number | null)[], connectNulls = false) {
+  const color = chartColors.categoryLabel
+  return {
+    name,
+    type: 'line' as const,
+    data: lineData(values),
+    ...lineSymbolOptions,
+    connectNulls,
+    symbolSize: 5,
+    itemStyle: { color },
+    lineStyle: { width: 2, color, type: 'dashed' as const },
+  }
 }
 
 // Options shared by the bar/line charts.

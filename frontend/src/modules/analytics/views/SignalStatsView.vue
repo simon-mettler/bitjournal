@@ -18,7 +18,6 @@ import { getSignalStats } from '@/modules/analytics/api'
 import {
   CALCULATION_LABELS,
   availableCalculations,
-  calculationHint,
   calculationOptions,
   countsEmptyDaysAsZero,
 } from '@/modules/analytics/calculations'
@@ -180,9 +179,6 @@ onMounted(() => {
     <div v-if="signal && stats" class="calculation-switch">
       <span class="stats-card-title">Charts show</span>
       <ToggleGroup v-model="calculationModel" :options="calculationOptions(signal)" />
-      <p class="calculation-hint">
-        {{ calculationHint(stats.calculation, signal) }}
-      </p>
     </div>
 
     <div v-if="signal && stats" class="stats-card chart-section">
@@ -271,13 +267,6 @@ onMounted(() => {
   align-items: flex-start;
   gap: 6px;
   margin-top: 24px;
-}
-
-.calculation-hint {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  font-style: italic;
-  color: var(--input-color-label);
 }
 
 .stats-card {

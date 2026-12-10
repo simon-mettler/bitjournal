@@ -6,6 +6,7 @@ from django.db import models
 class WidgetType(models.TextChoices):
     VALUE = 'value', 'Display value'
     TIMESERIES = 'timeseries', 'Over time'
+    STACKED = 'stacked', 'Stacked'
 
 
 class WidgetCalculation(models.TextChoices):

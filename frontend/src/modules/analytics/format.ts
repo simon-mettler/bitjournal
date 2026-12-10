@@ -61,6 +61,10 @@ export function formatStatParts(signal: Signal, value: number): StatPart[] {
     : [{ text: `${roundTo2(value)}` }]
 }
 
+export function formatNumber(value: number): string {
+  return `${roundTo2(value)}`
+}
+
 export function formatStatValue(signal: Signal, value: number): string {
   return formatStatParts(signal, value)
     .map((part) => part.text)

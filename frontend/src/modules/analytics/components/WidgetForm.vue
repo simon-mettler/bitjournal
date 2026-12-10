@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { Plus } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Plus } from '@lucide/vue'
+import IconButton from '@/shared/ui/components/IconButton.vue'
 import InputText from '@/shared/ui/components/InputText.vue'
 import InputNumber from '@/shared/ui/components/InputNumber.vue'
 import SignalChip from '@/shared/ui/components/SignalChip.vue'
@@ -16,6 +17,7 @@ import {
   earlierYearOptions,
 } from '@/modules/analytics/format'
 import { defaultCalculation } from '@/modules/analytics/calculations'
+import { canStack } from '@/modules/analytics/compatibility'
 import { widgetDefinition } from '@/modules/analytics/widgetRegistry'
 import { useFormValidation } from '@/shared/lib/useFormValidation'
 import { required, maxLength, when } from '@/shared/lib/validators'
@@ -24,8 +26,32 @@ const form = defineModel<WidgetFormState>({ required: true })
 
 const signals = ref<Signal[]>([])
 
-const selectedSignal = computed(() => signals.value.find((s) => s.id === form.value.signalId))
 const definition = computed(() => widgetDefinition(form.value.type))
+const isStack = computed(() => definition.value.maxSignals > 1)
+
+const selectedSignals = computed(() =>
+  form.value.signalIds.flatMap((id) => signals.value.find((s) => s.id === id) ?? []),
+)
+const canAddSignal = computed(() => form.value.signalIds.length < definition.value.maxSignals)
+
+function addSignals(added: Signal[]) {
+  form.value.signalIds.push(...added.map((s) => s.id))
+}
+
+function removeSignal(id: string) {
+  form.value.signalIds = form.value.signalIds.filter((signalId) => signalId !== id)
+}
+
+function moveSignal(index: number, by: -1 | 1) {
+  const ids = [...form.value.signalIds]
+  ;[ids[index], ids[index + by]] = [ids[index + by], ids[index]]
+  form.value.signalIds = ids
+}
+
+function disabledReason(signal: Signal, picked: Signal[]): string | null {
+  if (!isStack.value || canStack([...selectedSignals.value, ...picked, signal])) return null
+  return 'Durations only stack with durations'
+}
 
 const quarterOptions = earlierQuarterOptions()
 const yearOptions = earlierYearOptions()
@@ -50,13 +76,19 @@ const needsDays = () => form.value.timeframe === 'last_days'
 const { errors, validateField, validateAll } = useFormValidation(
   {
     title: () => form.value.title,
-    signal: () => form.value.signalId,
+    signals: () => form.value.signalIds,
     periodStart: () => form.value.periodStart,
     days: () => form.value.days,
   },
   {
     title: [required('Title is required'), maxLength(100, '100 characters or fewer')],
-    signal: [required('Select a signal')],
+    signals: [
+      (ids: string[]) =>
+        ids.length >= definition.value.minSignals ||
+        (definition.value.minSignals > 1
+          ? `Select at least ${definition.value.minSignals} signals`
+          : 'Select a signal'),
+    ],
     periodStart: [when(needsPeriodStart, required('Select a period'))],
     days: [
       when(needsDays, required('Enter a number of days')),
@@ -65,22 +97,32 @@ const { errors, validateField, validateAll } = useFormValidation(
   },
 )
 
-// Picking a signal preselects its calculation. A saved widget keeps its own.
+// Picking a signal preselects its calculation. A saved widget keeps its own: the form is mounted
+// with its signals already set, so this only runs for a change.
 watch(
-  () => form.value.signalId,
+  () => form.value.signalIds[0],
   (id) => {
     const signal = signals.value.find((s) => s.id === id)
-    if (signal) form.value.config.calculation = defaultCalculation(signal)
+    if (signal && 'calculation' in form.value.config) {
+      form.value.config.calculation = defaultCalculation(signal)
+    }
   },
 )
 
-// add signal name as title if no title is set
+// The signal names are the title until the user types one.
+let autoTitle = ''
+function namesOf(list: Signal[]) {
+  return list.map((s) => s.name).join(' + ')
+}
+
 watch(
-  () => form.value.signalId,
-  (id) => {
-    if (form.value.title.trim()) return
-    form.value.title = signals.value.find((s) => s.id === id)?.name ?? ''
+  selectedSignals,
+  (list) => {
+    const title = form.value.title.trim()
+    if (!title || title === autoTitle) form.value.title = namesOf(list)
+    autoTitle = namesOf(list)
   },
+  { flush: 'sync' },
 )
 
 onMounted(async () => {
@@ -94,29 +136,56 @@ defineExpose({ validateAll, errors })
 <template>
   <div class="form">
     <div class="field">
-      <span class="label">Signal</span>
-      <div class="signal-chips">
-        <SignalChip
-          v-if="selectedSignal"
-          :signal="selectedSignal"
-          :value="selectedSignal.name"
-          removable
-          @remove="form.signalId = undefined"
-        />
-        <SignalPickerDialog
-          v-else
-          :multiple="false"
-          @add="([signal]) => (form.signalId = signal.id)"
-        >
-          <template #trigger>
-            <button type="button" class="add-signal-button">
-              <Plus :size="14" />
-              Add signal
-            </button>
+      <span class="label">{{ isStack ? 'Signals' : 'Signal' }}</span>
+      <p v-if="isStack" class="hint">
+        {{ definition.minSignals }} to {{ definition.maxSignals }} signals, each shown as its total.
+      </p>
+      <ul class="signal-list">
+        <li v-for="(signal, index) in selectedSignals" :key="signal.id" class="signal-row">
+          <SignalChip
+            :signal="signal"
+            :value="signal.name"
+            removable
+            @remove="removeSignal(signal.id)"
+          />
+          <template v-if="isStack">
+            <IconButton
+              variant="tertiary"
+              size="sm"
+              :disabled="index === 0"
+              :aria-label="`Move ${signal.name} up`"
+              @click="moveSignal(index, -1)"
+            >
+              <ChevronUp />
+            </IconButton>
+            <IconButton
+              variant="tertiary"
+              size="sm"
+              :disabled="index === selectedSignals.length - 1"
+              :aria-label="`Move ${signal.name} down`"
+              @click="moveSignal(index, 1)"
+            >
+              <ChevronDown />
+            </IconButton>
           </template>
-        </SignalPickerDialog>
-      </div>
-      <p v-if="errors['signal']" class="error-text">{{ errors['signal'] }}</p>
+        </li>
+      </ul>
+      <SignalPickerDialog
+        v-if="canAddSignal"
+        :multiple="isStack"
+        :exclude-ids="form.signalIds"
+        :max-select="definition.maxSignals - form.signalIds.length"
+        :disabled-reason="disabledReason"
+        @add="addSignals"
+      >
+        <template #trigger>
+          <button type="button" class="add-signal-button">
+            <Plus :size="14" />
+            Add signal
+          </button>
+        </template>
+      </SignalPickerDialog>
+      <p v-if="errors['signals']" class="error-text">{{ errors['signals'] }}</p>
     </div>
 
     <InputText
@@ -127,7 +196,7 @@ defineExpose({ validateAll, errors })
       @blur="validateField('title')"
     />
 
-    <component :is="definition.settings" v-model="form.config" :signal="selectedSignal" />
+    <component :is="definition.settings" v-model="form.config" :signal="selectedSignals[0]" />
 
     <Select v-model="timeframeModel" label="Timeframe" :options="timeframeOptions" />
 
@@ -178,14 +247,36 @@ defineExpose({ validateAll, errors })
   color: var(--input-color-label);
 }
 
-.signal-chips {
+.signal-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-sm);
+  margin: 0 0 var(--spacing-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.signal-list:empty {
+  display: none;
+}
+
+.signal-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.hint {
+  margin: 0 0 var(--spacing-sm);
+  padding-left: 8px;
+  font-size: var(--font-size-sm);
+  color: var(--input-color-label);
 }
 
 .add-signal-button {
   all: unset;
+  align-self: flex-start;
   display: flex;
   align-items: center;
   gap: 4px;

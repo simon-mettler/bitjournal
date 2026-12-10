@@ -116,23 +116,59 @@ class WidgetData:
     """What the widget type definitions build their data from."""
 
     def __init__(self, widget: AnalyticsWidget, user, period: Period, today: date):
+        self.user = user
         self.signals = widget.signals
-        self.signal = self.signals[0]
+        self.signal = self.signals[0]  # the types that show one signal use this one
         self.config = widget.settings
-        self.calculation = supported_calculation(self.signal, self.config['calculation'])
         self.period = period
         self.today = today
-        self.first_day = _first_entry_day(self.signal, user, period.tz)
-        self._all_rows = _bin_rows(self.signal, user, _with_trend_lookback(period))
-        self._rows = _within(self._all_rows, period)
+        self._cache = {}
+
+    def _signal_rows(self, signal: Signal) -> tuple[date | None, list]:
+        """(first entry day, rows including the trend lookback) of a signal, loaded once."""
+        if signal.pk not in self._cache:
+            self._cache[signal.pk] = (
+                _first_entry_day(signal, self.user, self.period.tz),
+                _bin_rows(signal, self.user, _with_trend_lookback(self.period)),
+            )
+        return self._cache[signal.pk]
+
+    @property
+    def calculation(self) -> str:
+        """For the types with a calculation setting."""
+        return supported_calculation(self.signal, self.config['calculation'])
+
+    @property
+    def first_day(self) -> date | None:
+        return self._signal_rows(self.signal)[0]
 
     @cached_property
     def totals(self) -> dict:
-        return _totals(self._rows, self.signal, self.period, self.first_day, self.today)
+        _, all_rows = self._signal_rows(self.signal)
+        return _totals(
+            _within(all_rows, self.period), self.signal, self.period, self.first_day, self.today)
 
     def timeseries(self) -> dict:
+        _, all_rows = self._signal_rows(self.signal)
         return _timeseries(
-            self._all_rows, self.signal, self.calculation, self.period, self.first_day, self.today)
+            all_rows, self.signal, self.calculation, self.period, self.first_day, self.today)
+
+    @cached_property
+    def count(self) -> int:
+        """Entries of all signals in the period."""
+        return sum(
+            count for signal in self.signals
+            for *_, count in _within(self._signal_rows(signal)[1], self.period))
+
+    def stacked(self) -> dict:
+        """The totals of the signals per step, as the parts of a stack."""
+        loaded = [self._signal_rows(signal) for signal in self.signals]
+        # Every part counts from the first entry of any of them, so that all parts and the
+        # trend cover the same days.
+        first_day = min((first for first, _ in loaded if first), default=None)
+        return {'value': None, 'timeseries': _stack(
+            self.signals, [rows for _, rows in loaded], self.period, first_day, self.today,
+            with_trend=self.config['show_average'])}
 
 
 def get_widget_values(widget: AnalyticsWidget, user, tz: ZoneInfo) -> dict:
@@ -146,7 +182,7 @@ def get_widget_values(widget: AnalyticsWidget, user, tz: ZoneInfo) -> dict:
 
     return {
         'widget_id': widget.id,
-        'count': data.totals['count'],
+        'count': data.count,
         'period': {'start': period.start_local.isoformat(), 'end': period.end_local.isoformat()},
         **widget.definition.data(data),
     }
@@ -307,13 +343,26 @@ def _step_value(days: dict, span: list[date], signal: Signal, calculation: str,
                 first_day: date | None, today: date) -> float | None:
     if calculation == WidgetCalculation.DAILY_AVERAGE:
         return _daily_average(days, span, signal, first_day, today)
-    found = {day: days[day] for day in span if day in days}
     if calculation == WidgetCalculation.AVERAGE:
-        return _entry_mean(found)
+        return _entry_mean({day: days[day] for day in span if day in days})
+    return _total_value(days, span, first_day, today)
+
+
+def _total_value(days: dict, span: list[date], first_day: date | None, today: date) -> float | None:
+    found = {day: days[day] for day in span if day in days}
     if found:
         return _sum(found)
     tracked = first_day is not None and span[-1] >= first_day and span[0] <= today
     return 0.0 if tracked else None
+
+
+def _is_partial_total(span: list[date], length: int, first_day: date | None, today: date) -> bool:
+    """Whether the sum doesn't cover the full step: cut off, unfinished or tracking began in it."""
+    return (
+        len(span) < length
+        or span[0] <= today <= span[-1]
+        or (first_day is not None and span[0] < first_day <= span[-1])
+    )
 
 
 def _is_partial(value: float | None, span: list[date], length: int, signal: Signal,
@@ -321,11 +370,7 @@ def _is_partial(value: float | None, span: list[date], length: int, signal: Sign
     if value is None:
         return False
     if calculation == WidgetCalculation.TOTAL:
-        return (
-            len(span) < length
-            or span[0] <= today <= span[-1]
-            or (first_day is not None and span[0] < first_day <= span[-1])
-        )
+        return _is_partial_total(span, length, first_day, today)
     return (
         calculation == WidgetCalculation.DAILY_AVERAGE
         and signal.counts_empty_days_as_zero
@@ -347,20 +392,38 @@ def _trend_value(days: dict, start: date, length: int, window: int, signal: Sign
     if calculation == WidgetCalculation.AVERAGE:
         return _entry_mean({day: days[day] for day in in_window if day in days})
     is_daily_average = calculation == WidgetCalculation.DAILY_AVERAGE
-    if is_daily_average and not signal.counts_empty_days_as_zero:
+    if not is_daily_average:
+        return _total_trend_value(days, start, length, window, first_day, today)
+    if not signal.counts_empty_days_as_zero:
         return _daily_average(days, in_window, signal, first_day, today)
-
     if spans[0][-1] >= today:
         return None
-    if is_daily_average:
-        tracked = [day for day in in_window if _tracked(day, first_day, today)]
-        return _daily_average(days, tracked, signal, first_day, today) if tracked else None
+    tracked = [day for day in in_window if _tracked(day, first_day, today)]
+    return _daily_average(days, tracked, signal, first_day, today) if tracked else None
+
+
+def _total_trend_value(days: dict, start: date, length: int, window: int, first_day: date | None,
+                       today: date) -> float | None:
+    """Mean step total of the window, see _trend_value."""
+    spans = [_dates(s, s + timedelta(days=length))
+             for s in (start - timedelta(days=length * i) for i in range(window))]
+    if spans[0][-1] >= today:  # also the case for steps in the future
+        return None
 
     def is_complete(span):
         return first_day is not None and span[0] >= first_day and span[-1] < today
 
     totals = [sum(days[day][0] for day in span if day in days) for span in spans if is_complete(span)]
     return sum(totals) / len(totals) if totals else None
+
+
+def _steps(period: Period) -> dict:
+    """{first day of the step: its days}: daily or weekly steps, weeks clipped to the period."""
+    step = _step(period)
+    spans = defaultdict(list)
+    for day in _dates(period.start_local, period.end_local):
+        spans[_week_start(day) if step == 'week' else day].append(day)
+    return spans
 
 
 def _timeseries(rows, signal: Signal, calculation: str, period: Period, first_day: date | None,
@@ -373,12 +436,8 @@ def _timeseries(rows, signal: Signal, calculation: str, period: Period, first_da
     length = 7 if step == 'week' else 1
     days = _by_day(rows)
 
-    spans = defaultdict(list)
-    for day in _dates(period.start_local, period.end_local):
-        spans[_week_start(day) if step == 'week' else day].append(day)
-
     points = []
-    for step_start, span in spans.items():
+    for step_start, span in _steps(period).items():
         value = _step_value(days, span, signal, calculation, first_day, today)
         points.append({
             'start': span[0].isoformat(),
@@ -389,6 +448,44 @@ def _timeseries(rows, signal: Signal, calculation: str, period: Period, first_da
             'partial': _is_partial(value, span, length, signal, calculation, first_day, today),
         })
     return {'step': step, 'points': points}
+
+
+def _stack(signals: list[Signal], rows_of_signals: list, period: Period, first_day: date | None,
+           today: date, with_trend: bool) -> dict:
+    """
+    The signals' totals in the steps of the period, and the trend of their sum.
+    """
+    step = _step(period)
+    length = 7 if step == 'week' else 1
+    spans = _steps(period)
+
+    def values(rows):
+        days = _by_day(rows)
+        return [_total_value(days, span, first_day, today) for span in spans.values()]
+
+    trend = None
+    if with_trend:
+        days = _by_day([row for rows in rows_of_signals for row in rows])
+        trend = [
+            _total_trend_value(days, start, length, TREND_WINDOW[step], first_day, today)
+            for start in spans
+        ]
+    return {
+        'step': step,
+        'points': [
+            {
+                'start': span[0].isoformat(),
+                'end': span[-1].isoformat(),
+                'partial': _is_partial_total(span, length, first_day, today),
+            }
+            for span in spans.values()
+        ],
+        'series': [
+            {'signal_id': str(signal.id), 'values': values(rows)}
+            for signal, rows in zip(signals, rows_of_signals)
+        ],
+        'total_trend': trend,
+    }
 
 
 def _binned(rows, key) -> dict:

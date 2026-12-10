@@ -37,11 +37,11 @@ async function load() {
 }
 
 async function save() {
-  if (!widgetFormRef.value?.validateAll() || !form.value.signalId) return
+  if (!widgetFormRef.value?.validateAll()) return
 
   saving.value = true
   try {
-    await updateAnalyticsWidget(widgetId, formStateToPayload(form.value, form.value.signalId))
+    await updateAnalyticsWidget(widgetId, formStateToPayload(form.value))
     toaster.toast({ description: 'Widget saved.', variant: 'success' })
     router.back()
   } catch {
