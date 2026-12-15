@@ -90,7 +90,7 @@ function submit() {
 </script>
 
 <template>
-  <Drawer v-model:open="open" :title="signal.name">
+  <Drawer v-model:open="open" :title="signal.name" handle-only-swipe>
     <template v-if="icon" #icon>
       <component :is="icon" :size="24" :style="{ color: signal.color }" />
     </template>

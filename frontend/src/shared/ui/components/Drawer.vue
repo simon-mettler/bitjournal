@@ -8,9 +8,15 @@ import {
   DrawerTitle,
 } from 'reka-ui'
 
-defineProps<{
+const { handleOnlySwipe = false } = defineProps<{
   title: string
+  handleOnlySwipe?: boolean
 }>()
+
+// limit reka-ui swipe listeners to only the handle.
+function blockSwipe(event: Event) {
+  if (handleOnlySwipe) event.stopPropagation()
+}
 
 const open = defineModel<boolean>('open', { default: false })
 </script>
@@ -20,21 +26,33 @@ const open = defineModel<boolean>('open', { default: false })
     <DrawerPortal>
       <DrawerOverlay class="drawer-overlay" />
       <DrawerContent class="drawer-content">
-        <DrawerHandle class="drawer-handle" />
-
-        <div class="drawer-header">
-          <span v-if="$slots.icon" class="drawer-header-icon">
-            <slot name="icon" />
-          </span>
-          <DrawerTitle class="drawer-title">{{ title }}</DrawerTitle>
+        <div class="drawer-grab">
+          <DrawerHandle class="drawer-handle" />
         </div>
 
-        <div class="drawer-body">
-          <slot />
-        </div>
+        <div
+          class="drawer-inner"
+          @pointerdown="blockSwipe"
+          @pointermove="blockSwipe"
+          @pointerup="blockSwipe"
+          @touchstart="blockSwipe"
+          @touchmove="blockSwipe"
+          @touchend="blockSwipe"
+        >
+          <div class="drawer-header">
+            <span v-if="$slots.icon" class="drawer-header-icon">
+              <slot name="icon" />
+            </span>
+            <DrawerTitle class="drawer-title">{{ title }}</DrawerTitle>
+          </div>
 
-        <div class="drawer-footer">
-          <slot name="footer" />
+          <div class="drawer-body">
+            <slot />
+          </div>
+
+          <div class="drawer-footer">
+            <slot name="footer" />
+          </div>
         </div>
       </DrawerContent>
     </DrawerPortal>
@@ -58,9 +76,13 @@ const open = defineModel<boolean>('open', { default: false })
   animation: drawerOverlayHide 450ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.drawer-inner {
+  display: contents;
+}
+
 .drawer-header {
   display: flex;
-  margin: 12px var(--spacing-lg) 0 var(--spacing-lg);
+  margin: 8px var(--spacing-lg) 0 var(--spacing-lg);
   gap: 10px;
 }
 
@@ -118,10 +140,17 @@ const open = defineModel<boolean>('open', { default: false })
   user-select: none;
 }
 
+.drawer-grab {
+  /* larger touch target than the visible handle */
+  padding: 12px 0 4px;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
 .drawer-handle {
   width: 48px;
   height: 6px;
-  margin: 12px auto 0;
+  margin: 0 auto;
   flex-shrink: 0;
   border-radius: 9999px;
   background-color: var(--drawer-handle-color);

@@ -8,12 +8,15 @@ All notable changes to bitjournal are documented in this file.
 
 - New widget: Stacked bar chart with up to 5 signals
 - Signal stats: hide, show and reorder the widgets of each signal's stats page
+- Added a wheel based time picker instead of the number input for time fields
 
 ### Updated
 
 - Wide widgets take up half of the dashboard's width on desktop
 - Signal stats use the wide layout on desktop, and "Total" is hidden by default for average signals
 - Exports from earlier versions can't be imported anymore
+- Limit swipe-to-close on cards to only the drag handle at the top, to prevent accidental closing
+- Toasts now appear at the top of the screen, so the draft bar stays free after a success message
 
 ## v0.1.6
 
