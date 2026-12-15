@@ -14,6 +14,7 @@ All notable changes to bitjournal are documented in this file.
 - Wide widgets take up half of the dashboard's width on desktop
 - Signal stats use the wide layout on desktop, and "Total" is hidden by default for average signals
 - Exports from earlier versions can't be imported anymore
+- Limit swipe-to-close on cards to only the drag handle at the top, to prevent accidental closing
 
 ## v0.1.6
 
