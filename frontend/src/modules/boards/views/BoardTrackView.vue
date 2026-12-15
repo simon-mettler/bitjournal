@@ -353,12 +353,12 @@ async function onSaveDraft() {
   try {
     if (editingEventId.value) {
       await updateEvent(editingEventId.value, payload)
-      toaster.toast({ description: 'Entry updated.', variant: 'success' })
+      toaster.toast({ description: 'Entry updated.', variant: 'success', duration: 1500 })
       router.back()
     } else {
       await createEvent(payload)
       draftBarVisible.value = false
-      toaster.toast({ description: 'Entry saved.', variant: 'success' })
+      toaster.toast({ description: 'Entry saved.', variant: 'success', duration: 1500 })
     }
     draftSignalEntries.value = []
     draftLocation.value = null

@@ -22,7 +22,7 @@ function handleOpenChange(id: number, open: boolean) {
 </script>
 
 <template>
-  <ToastProvider swipe-direction="right">
+  <ToastProvider swipe-direction="up">
     <ToastRoot
       v-for="item in toasts"
       :key="item.id"
@@ -67,7 +67,7 @@ function handleOpenChange(id: number, open: boolean) {
 <style>
 .toast-viewport {
   position: fixed;
-  bottom: calc(85px + env(safe-area-inset-bottom));
+  top: calc(var(--spacing-md) + env(safe-area-inset-top));
   right: 0;
   display: flex;
   flex-direction: column;
@@ -203,11 +203,11 @@ function handleOpenChange(id: number, open: boolean) {
 }
 
 .toast-root[data-swipe='move'] {
-  transform: translateX(var(--reka-toast-swipe-move-x));
+  transform: translateY(var(--reka-toast-swipe-move-y));
 }
 
 .toast-root[data-swipe='cancel'] {
-  transform: translateX(0);
+  transform: translateY(0);
   transition: transform 200ms ease-out;
 }
 
@@ -218,12 +218,12 @@ function handleOpenChange(id: number, open: boolean) {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateY(-16px);
   }
 
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
@@ -239,11 +239,11 @@ function handleOpenChange(id: number, open: boolean) {
 
 @keyframes toast-swipe-out {
   from {
-    transform: translateX(var(--reka-toast-swipe-end-x));
+    transform: translateY(var(--reka-toast-swipe-end-y));
   }
 
   to {
-    transform: translateX(100%);
+    transform: translateY(-100%);
   }
 }
 
