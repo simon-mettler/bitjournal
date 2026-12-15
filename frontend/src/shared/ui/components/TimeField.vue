@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { useId, computed, ref } from 'vue'
 import Drawer from '@/shared/ui/components/Drawer.vue'
-import InputNumber from '@/shared/ui/components/InputNumber.vue'
-import NumberPad from '@/shared/ui/components/NumberPad.vue'
+import WheelColumn from '@/shared/ui/components/WheelColumn.vue'
 import Button from '@/shared/ui/components/Button.vue'
-import { provideNumpadGroup } from '@/shared/lib/useNumpadGroup'
 import { Label, TimeFieldInput, TimeFieldRoot, type TimeValue } from 'reka-ui'
 import { Time } from '@internationalized/date'
 
@@ -25,8 +23,6 @@ function openDrawer() {
 
 const id = useId()
 const model = defineModel<TimeValue>()
-
-provideNumpadGroup(true)
 
 function updateField(field: 'hour' | 'minute' | 'second', value: number) {
   const base = model.value ?? new Time(0, 0, 0)
@@ -72,20 +68,16 @@ const seconds = computed({
       </template>
     </TimeFieldRoot>
 
-    <Drawer v-model:open="drawerOpen" title="Select time">
-      <div class="time-numpad-inputs">
-        <InputNumber v-model="hours" label="Hours" :min="0" :max="23" :max-length="2" />
-        <InputNumber v-model="minutes" label="Minutes" :min="0" :max="59" :max-length="2" />
-        <InputNumber
-          v-if="granularity === 'second'"
-          v-model="seconds"
-          label="Seconds"
-          :min="0"
-          :max="59"
-          :max-length="2"
-        />
+    <Drawer v-model:open="drawerOpen" title="Select time" handle-only-swipe>
+      <div class="time-wheels">
+        <WheelColumn v-model="hours" label="Hours" :min="0" :max="23" />
+        <span class="wheel-separator" aria-hidden="true">:</span>
+        <WheelColumn v-model="minutes" label="Minutes" :min="0" :max="59" />
+        <template v-if="granularity === 'second'">
+          <span class="wheel-separator" aria-hidden="true">:</span>
+          <WheelColumn v-model="seconds" label="Seconds" :min="0" :max="59" />
+        </template>
       </div>
-      <NumberPad enable-next />
 
       <template #footer>
         <div class="footer">
@@ -133,10 +125,17 @@ const seconds = computed({
   min-height: calc(var(--input-height) - 4px);
 }
 
-.time-numpad-inputs {
+.time-wheels {
   display: flex;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-xl);
+  align-items: center;
+  gap: var(--spacing-sm, 8px);
+  margin-bottom: var(--spacing-md);
+}
+
+.wheel-separator {
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .footer {

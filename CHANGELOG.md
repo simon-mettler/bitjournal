@@ -8,6 +8,7 @@ All notable changes to bitjournal are documented in this file.
 
 - New widget: Stacked bar chart with up to 5 signals
 - Signal stats: hide, show and reorder the widgets of each signal's stats page
+- Use a wheel based time picker instead of the number input for time fields
 
 ### Updated
 
