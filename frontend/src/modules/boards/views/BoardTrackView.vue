@@ -16,6 +16,7 @@ import DropdownMenu from '@/shared/ui/components/DropdownMenu.vue'
 import type { DropdownMenuOption } from '@/shared/ui/components/DropdownMenu.vue'
 import LogEntryDrawer from '@/modules/events/components/LogEntryDrawer.vue'
 import EventDraftBar from '@/modules/events/components/EventDraftBar.vue'
+import NoteDialog from '@/modules/events/components/NoteDialog.vue'
 import LocationPicker from '@/modules/locations/components/LocationPicker.vue'
 import { toEventPlace } from '@/modules/locations/format'
 import { useLocationsStore } from '@/modules/locations/store'
@@ -72,6 +73,8 @@ const draftSignalEntries = ref<DraftEntry[]>([])
 const draftLocation = ref<DraftPlace | null>(null)
 const draftPlace = computed(() => locations.byId(draftLocation.value?.id) ?? draftLocation.value)
 const locationPickerOpen = ref(false)
+const draftNote = ref('')
+const noteDialogOpen = ref(false)
 
 useUpdateGuard(
   computed(
@@ -214,7 +217,7 @@ function signalOptions(signal: Signal): DropdownMenuOption[] {
 }
 
 function onNoteClick() {
-  console.log('note click')
+  noteDialogOpen.value = true
 }
 function onLocationClick() {
   locationPickerOpen.value = true
@@ -227,6 +230,7 @@ function onCancelDraft() {
   draftBarVisible.value = false
   draftSignalEntries.value = []
   draftLocation.value = null
+  draftNote.value = ''
   if (editingEventId.value) {
     router.back()
   }
@@ -341,6 +345,7 @@ async function onSaveDraft() {
 
   const payload = {
     occurred_at: draftDateTime.value.toDate().toISOString(),
+    note: draftNote.value,
     place: draftPlace.value && toEventPlace(draftPlace.value),
     entries: draftSignalEntries.value.map((e) => ({
       id: e.entryId,
@@ -362,6 +367,7 @@ async function onSaveDraft() {
     }
     draftSignalEntries.value = []
     draftLocation.value = null
+    draftNote.value = ''
   } catch (err) {
     toaster.toast({ description: 'Could not save event.', variant: 'danger' })
     console.error(err)
@@ -376,6 +382,7 @@ async function loadEventForEdit(id: string) {
   draftBarVisible.value = true
   draftDateTime.value = fromDate(new Date(data.occurred_at), getLocalTimeZone())
   draftLocation.value = data.place
+  draftNote.value = data.note
 
   draftSignalEntries.value = data.entries.map((e) => ({
     id: Math.random().toString(36).slice(2),
@@ -524,6 +531,7 @@ onMounted(async () => {
     v-model:time="draftTime"
     :entries="draftSignalEntries"
     :location="draftPlace"
+    :note="draftNote"
     :location-enabled="instance.locationEnabled"
     :saving="savingDraft"
     @edit-entry="onEditSignalEntry"
@@ -534,6 +542,8 @@ onMounted(async () => {
     @cancel="onCancelDraft"
     @save="onSaveDraft"
   />
+
+  <NoteDialog v-if="draftBarVisible" v-model:open="noteDialogOpen" v-model:note="draftNote" />
 
   <LocationPicker
     v-if="instance.locationEnabled && draftBarVisible"

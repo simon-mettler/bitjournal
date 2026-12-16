@@ -16,6 +16,7 @@ defineProps<{
   entries: DraftEntry[]
   location?: DraftPlace | null
   locationEnabled?: boolean
+  note?: string
   participantCount?: number
   saving?: boolean
 }>()
@@ -67,10 +68,17 @@ const time = defineModel<TimeValue>('time')
         <span v-if="location" class="draft-icon-dot" aria-hidden="true" />
       </IconButton>
 
+      <IconButton
+        variant="secondary"
+        class="draft-icon-button"
+        :aria-label="note?.trim() ? 'Edit note' : 'Add note'"
+        @click="emit('noteClick')"
+      >
+        <Pencil />
+        <span v-if="note?.trim()" class="draft-icon-dot" aria-hidden="true" />
+      </IconButton>
+
       <div v-if="false">
-        <IconButton variant="secondary" aria-label="Add note" @click="emit('noteClick')">
-          <Pencil />
-        </IconButton>
         <IconButton variant="secondary" aria-label="Tag people" @click="emit('peopleClick')">
           <Users />
           <span v-if="participantCount" class="draft-icon-badge">{{ participantCount }}</span>
