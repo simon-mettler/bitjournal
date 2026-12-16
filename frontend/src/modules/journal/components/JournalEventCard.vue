@@ -64,7 +64,7 @@ const options: DropdownMenuOption[] = [
       </DropdownMenu>
     </div>
 
-    <p v-if="props.event.note" class="journal-card-note">{{ props.event.note }}</p>
+    <p v-if="props.event.note" class="journal-card-note" v-text="props.event.note" />
 
     <div class="journal-card-chips">
       <SignalChip
@@ -94,6 +94,7 @@ const options: DropdownMenuOption[] = [
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  height: 24px;
 }
 
 .journal-card-meta {
@@ -140,6 +141,8 @@ const options: DropdownMenuOption[] = [
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .journal-card-chips {

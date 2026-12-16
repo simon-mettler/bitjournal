@@ -2,6 +2,12 @@
 
 All notable changes to bitjournal are documented in this file.
 
+## v0.1.8
+
+### Added
+
+- Option to add a note to an event. Note is displayed in the journal.
+
 ## v0.1.7
 
 ### Added
