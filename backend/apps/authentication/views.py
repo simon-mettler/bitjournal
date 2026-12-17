@@ -121,7 +121,6 @@ class InstanceConfigView(APIView):
             'geocoding_enabled': providers.enabled(),
             'map_style_url': settings.MAP_STYLE_URL if settings.LOCATION_ENABLED else '',
             'map_style_url_dark': settings.MAP_STYLE_URL_DARK if settings.LOCATION_ENABLED else '',
-            'notice': settings.INSTANCE_NOTICE,
             'extra': settings.INSTANCE_CONFIG_EXTRA,
         })
 

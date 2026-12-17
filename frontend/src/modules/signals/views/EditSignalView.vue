@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAxiosError } from 'axios'
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Trash2 } from '@lucide/vue'
@@ -100,6 +101,9 @@ async function save() {
     router.back()
   } catch (err) {
     console.error(err)
+    if (isAxiosError(err) && err.response?.status === 400 && err.response.data) {
+      errors.value = err.response.data
+    }
     toaster.toast({ description: 'Failed to save signal', variant: 'danger' })
   } finally {
     saving.value = false

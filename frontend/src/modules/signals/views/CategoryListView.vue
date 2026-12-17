@@ -18,7 +18,7 @@ async function getCategories() {
     categories.value = data
   } catch (err) {
     if (isAxiosError(err)) {
-      categoriesError.value = `error: ${err.response?.status} ${JSON.stringify(err.response?.data)}`
+      categoriesError.value = 'Could not load categories.'
     } else {
       categoriesError.value = 'Unknown error'
     }

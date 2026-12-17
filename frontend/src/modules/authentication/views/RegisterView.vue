@@ -14,10 +14,19 @@ const router = useRouter()
 const email = ref('')
 const password = ref('')
 const error = ref('')
+const emailError = ref('')
+const passwordError = ref('')
 const loading = ref(false)
+
+function firstMessage(value: unknown): string | undefined {
+  if (Array.isArray(value)) return value[0]
+  return typeof value === 'string' ? value : undefined
+}
 
 async function handleSubmit() {
   error.value = ''
+  emailError.value = ''
+  passwordError.value = ''
   loading.value = true
   try {
     await auth.register({
@@ -27,7 +36,12 @@ async function handleSubmit() {
     await router.push({ name: 'track' })
   } catch (err) {
     if (isAxiosError(err)) {
-      error.value = err.response?.data ? JSON.stringify(err.response.data) : 'Registration failed'
+      const data = err.response?.data
+      emailError.value = firstMessage(data?.email) ?? ''
+      passwordError.value = firstMessage(data?.password) ?? ''
+      if (!emailError.value && !passwordError.value) {
+        error.value = firstMessage(data?.detail) ?? 'Registration failed'
+      }
     } else {
       error.value = 'error: unknown'
     }
@@ -41,8 +55,14 @@ async function handleSubmit() {
   <AuthLogo />
   <Header class="auth-header" heading="Register"></Header>
   <form @submit.prevent="handleSubmit">
-    <InputText v-model="email" type="email" label="Email" required />
-    <InputText v-model="password" type="password" label="Password" required />
+    <InputText v-model="email" type="email" label="Email" :error="emailError" required />
+    <InputText
+      v-model="password"
+      type="password"
+      label="Password"
+      :error="passwordError"
+      required
+    />
     <Button type="submit" :disabled="loading">Register</Button>
     <p v-if="error">{{ error }}</p>
   </form>
