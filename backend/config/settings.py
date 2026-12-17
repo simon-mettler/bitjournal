@@ -73,7 +73,6 @@ MAP_STYLE_URL_DARK = os.getenv(
 ).strip()
 
 # Public instance config: GET /api/config/
-INSTANCE_NOTICE = os.getenv('INSTANCE_NOTICE', '')
 INSTANCE_CONFIG_EXTRA = {}
 
 

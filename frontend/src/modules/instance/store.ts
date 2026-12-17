@@ -9,7 +9,6 @@ const defaultConfig: InstanceConfig = {
   geocoding_enabled: false,
   map_style_url: '',
   map_style_url_dark: '',
-  notice: '',
   extra: {},
 }
 

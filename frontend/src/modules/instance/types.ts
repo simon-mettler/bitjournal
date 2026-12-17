@@ -5,6 +5,5 @@ export interface InstanceConfig {
   geocoding_enabled: boolean
   map_style_url: string
   map_style_url_dark: string
-  notice: string
   extra: Record<string, unknown>
 }
