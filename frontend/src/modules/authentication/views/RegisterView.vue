@@ -56,7 +56,13 @@ async function handleSubmit() {
   <Header class="auth-header" heading="Register"></Header>
   <form @submit.prevent="handleSubmit">
     <InputText v-model="email" type="email" label="Email" :error="emailError" required />
-    <InputText v-model="password" type="password" label="Password" :error="passwordError" required />
+    <InputText
+      v-model="password"
+      type="password"
+      label="Password"
+      :error="passwordError"
+      required
+    />
     <Button type="submit" :disabled="loading">Register</Button>
     <p v-if="error">{{ error }}</p>
   </form>
