@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAxiosError } from 'axios'
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from '@/shared/ui/components/Button.vue'
@@ -8,8 +9,10 @@ import AppShellFooter from '@/shared/ui/layout/AppShellFooter.vue'
 import { createSignal, type CreateSignalPayload } from '@/modules/signals/api'
 import type { Signal } from '@/modules/signals/types'
 import Header from '@/shared/ui/components/Header.vue'
+import { useToast } from '@/shared/lib/useToast'
 import Footer from '@/shared/ui/components/Footer.vue'
 const emit = defineEmits<{ created: [signal: Signal] }>()
+const toaster = useToast()
 const router = useRouter()
 const route = useRoute()
 
@@ -86,6 +89,10 @@ async function submitSignal() {
     }
   } catch (err) {
     console.error(err)
+    if (isAxiosError(err) && err.response?.status === 400 && err.response.data) {
+      errors.value = err.response.data
+    }
+    toaster.toast({ description: 'Could not create signal.', variant: 'danger' })
   } finally {
     submitting.value = false
   }

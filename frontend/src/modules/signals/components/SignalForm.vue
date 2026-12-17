@@ -24,7 +24,7 @@ const emptyDayOptions = [
   { value: 'zero', label: 'Count as 0' },
 ]
 
-defineProps<{
+const props = defineProps<{
   errors: Record<string, string[]>
   lockType?: boolean // true in edit mode
 }>()
@@ -90,6 +90,11 @@ const {
   },
 )
 
+function fieldError(key: string, serverKey: string = key) {
+  const server = props.errors[serverKey]
+  return validationErrors[key] || (Array.isArray(server) ? server[0] : undefined)
+}
+
 defineExpose({ validateAll, errors: validationErrors })
 </script>
 
@@ -100,7 +105,7 @@ defineExpose({ validateAll, errors: validationErrors })
         v-model="signalName"
         label="Name"
         placeholder=""
-        :error="validationErrors['name']"
+        :error="fieldError('name')"
         @blur="validateField('name')"
       />
       <IconPicker v-model="icon" />
@@ -132,7 +137,7 @@ defineExpose({ validateAll, errors: validationErrors })
       v-model="signalUnit"
       label="Unit"
       placeholder="Unit"
-      :error="validationErrors['signalUnit']"
+      :error="fieldError('signalUnit', 'unit')"
       @blur="validateField('signalUnit')"
     />
     <template v-if="selectedSignalType === 'range'">
