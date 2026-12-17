@@ -5,9 +5,11 @@ withDefaults(
   defineProps<{
     signal: Signal
     colored?: boolean
+    selected?: boolean
   }>(),
   {
     colored: false,
+    selected: false,
   },
 )
 
@@ -19,7 +21,7 @@ const emit = defineEmits<{
 <template>
   <div
     class="signal-card"
-    :class="{ colored }"
+    :class="{ colored, selected }"
     :style="{ '--card-signal-color': signal.color }"
     @click="emit('select')"
   >
@@ -67,6 +69,10 @@ const emit = defineEmits<{
   .signal-card:hover {
     box-shadow: var(--shadow-interact);
   }
+}
+
+.signal-card.selected {
+  border-color: var(--card-signal-color);
 }
 
 .signal-card.colored {

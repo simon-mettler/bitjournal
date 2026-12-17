@@ -7,6 +7,7 @@ All notable changes to bitjournal are documented in this file.
 ### Added
 
 - Option to add a note to an event. Note is displayed in the journal.
+- While logging an event, signals already in the event are highlighted on the boards.
 
 ## v0.1.7
 

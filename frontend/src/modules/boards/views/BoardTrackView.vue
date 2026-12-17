@@ -115,6 +115,8 @@ const activeTabId = computed({
 const activeBoard = computed(() => boards.value.find((b) => b.id === activeTab.value))
 const canEditSignals = computed(() => boardEditing.value && !!activeBoard.value)
 
+const draftSignalIds = computed(() => new Set(draftSignalEntries.value.map((e) => e.signal.id)))
+
 const activeSignals = computed<Signal[]>(() => {
   if (activeTab.value === ALL_TAB) {
     return signals.value
@@ -448,6 +450,7 @@ onMounted(async () => {
         :key="signal.id"
         :signal="signal"
         :class="{ 'is-editing': boardEditing }"
+        :selected="draftSignalIds.has(signal.id)"
         @select="onAddSignalEntry(signal)"
       >
         <template #icon>
