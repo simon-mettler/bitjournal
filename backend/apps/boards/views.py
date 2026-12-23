@@ -1,4 +1,5 @@
 from django.db import transaction, IntegrityError
+from django.db.models import Max
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -37,11 +38,22 @@ class SignalBoardViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save(user=request.user)
+        try:
+            with transaction.atomic():
+                serializer.save(user=request.user, order=self._next_order())
+        except IntegrityError:
+            return Response(
+                {'name': 'A board with this name already exists.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         return Response(
             SignalBoardSerializer(serializer.instance).data,
             status=status.HTTP_201_CREATED
         )
+
+    def _next_order(self):
+        last = self.get_queryset().aggregate(last=Max('order'))['last']
+        return 0 if last is None else last + 1
 
     def update(self, request, *args, **kwargs):
         return self._save_board(request, *args, **kwargs)

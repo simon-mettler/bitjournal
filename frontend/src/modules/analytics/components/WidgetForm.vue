@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { ChevronDown, ChevronUp, Plus } from '@lucide/vue'
 import IconButton from '@/shared/ui/components/IconButton.vue'
 import InputText from '@/shared/ui/components/InputText.vue'
@@ -7,7 +7,7 @@ import InputNumber from '@/shared/ui/components/InputNumber.vue'
 import SignalChip from '@/shared/ui/components/SignalChip.vue'
 import Select from '@/shared/ui/components/Select.vue'
 import SignalPickerDialog from '@/modules/signals/components/SignalPickerDialog.vue'
-import { getSignals } from '@/modules/signals/api'
+import { useSignalsQuery } from '@/modules/signals/queries'
 import type { Signal } from '@/modules/signals/types'
 import type { WidgetTimeframe } from '@/modules/analytics/types'
 import type { WidgetFormState } from '@/modules/analytics/widgetFormState'
@@ -24,7 +24,7 @@ import { required, maxLength, when } from '@/shared/lib/validators'
 
 const form = defineModel<WidgetFormState>({ required: true })
 
-const signals = ref<Signal[]>([])
+const { signals } = useSignalsQuery()
 
 const definition = computed(() => widgetDefinition(form.value.type))
 const isStack = computed(() => definition.value.maxSignals > 1)
@@ -122,13 +122,8 @@ watch(
     if (!title || title === autoTitle) form.value.title = namesOf(list)
     autoTitle = namesOf(list)
   },
-  { flush: 'sync' },
+  { flush: 'sync', immediate: true },
 )
-
-onMounted(async () => {
-  const { data } = await getSignals()
-  signals.value = data
-})
 
 defineExpose({ validateAll, errors })
 </script>

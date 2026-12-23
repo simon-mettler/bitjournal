@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, type Ref } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, ref, watch, type Ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { getLocalTimeZone, today, type DateValue } from '@internationalized/date'
 import { CalendarDays, ChevronRight, ListFilter, Plus } from '@lucide/vue'
@@ -14,6 +14,8 @@ import DatePicker from '@/shared/ui/components/DatePicker.vue'
 import SignalPickerDialog from '@/modules/signals/components/SignalPickerDialog.vue'
 import SignalChip from '@/shared/ui/components/SignalChip.vue'
 import { getEvents, cursorOf, deleteEvent } from '@/modules/events/api'
+import { fetchJournal, useJournalQuery, type JournalList } from '@/modules/journal/queries'
+import { useAuthStore } from '@/modules/authentication/store'
 import type { SignalLogic } from '@/modules/events/api'
 import { groupEventsByDay } from '@/modules/journal/format'
 import { useToast } from '@/shared/lib/useToast'
@@ -29,11 +31,11 @@ const logicOptions: { value: SignalLogic; label: string }[] = [
 
 const toaster = useToast()
 
-const events = ref<Event[]>([])
-const loading = ref(true)
+const active = ref(true)
+
+const filtered = ref<JournalList>({ events: [], nextCursor: null })
+const filteredLoading = ref(false)
 const loadingMore = ref(false)
-const nextCursor = ref<string | null>(null)
-const dayGroups = computed(() => groupEventsByDay(events.value))
 
 const draftBefore = ref<DateValue | undefined>(undefined) as Ref<DateValue | undefined>
 const draftSignals = ref<Signal[]>([])
@@ -83,6 +85,18 @@ const hasActiveFilters = computed(
   () => Boolean(appliedBefore.value) || appliedSignals.value.length > 0,
 )
 
+const journal = useJournalQuery(() => active.value && !hasActiveFilters.value)
+const events = computed(() =>
+  hasActiveFilters.value ? filtered.value.events : (journal.data.value?.events ?? []),
+)
+const nextCursor = computed(() =>
+  hasActiveFilters.value ? filtered.value.nextCursor : (journal.data.value?.nextCursor ?? null),
+)
+const loading = computed(() =>
+  hasActiveFilters.value ? filteredLoading.value : journal.isPending.value,
+)
+const dayGroups = computed(() => groupEventsByDay(events.value))
+
 function currentFilterParams() {
   return {
     before: toBeforeIso(appliedBefore.value),
@@ -95,17 +109,21 @@ function applyFilters() {
   appliedBefore.value = draftBefore.value
   appliedSignals.value = [...draftSignals.value]
   appliedLogic.value = draftLogic.value
-  void load()
+  showList()
 }
 
-function clearAll() {
+function resetFilters() {
   draftBefore.value = undefined
   draftSignals.value = []
   draftLogic.value = 'or'
   appliedBefore.value = undefined
   appliedSignals.value = []
   appliedLogic.value = 'or'
-  void load()
+}
+
+function clearAll() {
+  resetFilters()
+  showList()
 }
 
 const confirmDeleteOpen = ref(false)
@@ -113,27 +131,25 @@ const eventPendingDelete = ref<Event | null>(null)
 const deleting = ref(false)
 
 let loadId = 0
-let loadedOnce = false
 
-async function load({ silent = false, keepCount = 0 } = {}) {
+async function loadFiltered({ silent = false, keepCount = 0 } = {}) {
   const id = ++loadId
-  if (!silent) loading.value = true
+  if (!silent) filteredLoading.value = true
   try {
-    const { data } = await getEvents(currentFilterParams())
-    if (id !== loadId) return
-    let results = data.results
-    let cursor = cursorOf(data.next)
-    while (cursor && results.length < keepCount) {
-      const more = await getEvents({ ...currentFilterParams(), cursor })
-      if (id !== loadId) return
-      results = [...results, ...more.data.results]
-      cursor = cursorOf(more.data.next)
-    }
-    events.value = results
-    nextCursor.value = cursor
+    const list = await fetchJournal(currentFilterParams(), keepCount)
+    if (id === loadId) filtered.value = list
   } finally {
-    if (id === loadId) loading.value = false
+    if (id === loadId) filteredLoading.value = false
   }
+}
+
+function showList() {
+  if (hasActiveFilters.value) {
+    void loadFiltered()
+    return
+  }
+  loadId++
+  void journal.refresh()
 }
 
 async function loadMore() {
@@ -142,10 +158,16 @@ async function loadMore() {
   const id = loadId
   loadingMore.value = true
   try {
+    if (!hasActiveFilters.value) {
+      await journal.loadMore()
+      return
+    }
     const { data } = await getEvents({ ...currentFilterParams(), cursor })
     if (id !== loadId) return
-    events.value = [...events.value, ...data.results]
-    nextCursor.value = cursorOf(data.next)
+    filtered.value = {
+      events: [...filtered.value.events, ...data.results],
+      nextCursor: cursorOf(data.next),
+    }
   } finally {
     loadingMore.value = false
   }
@@ -162,7 +184,11 @@ async function confirmDelete() {
   deleting.value = true
   try {
     await deleteEvent(target.id)
-    events.value = events.value.filter((e) => e.id !== target.id)
+    journal.remove(target.id)
+    filtered.value = {
+      ...filtered.value,
+      events: filtered.value.events.filter((e) => e.id !== target.id),
+    }
     toaster.toast({ description: 'Event deleted.', variant: 'success' })
   } catch (err) {
     console.error(err)
@@ -174,8 +200,6 @@ async function confirmDelete() {
   }
 }
 
-// This view is kept alive (see AppShell), so filters, loaded events and drafts survive
-// navigation. The scroll container is the shared app shell, so restore its position by hand.
 const { y: scrollY } = useAppShellScroll()
 let savedScrollY = 0
 
@@ -183,27 +207,42 @@ onBeforeRouteLeave(() => {
   savedScrollY = scrollY.value
 })
 
-onMounted(() => load())
+const auth = useAuthStore()
+watch(
+  () => auth.userId,
+  () => {
+    loadId++
+    resetFilters()
+    filtered.value = { events: [], nextCursor: null }
+    savedScrollY = 0
+  },
+)
 
-// Teleported content (the shell header) is not removed when a view is deactivated by
-// KeepAlive, so only render it while the view is active.
-const active = ref(true)
 onDeactivated(() => {
   active.value = false
 })
 
+let activatedOnce = false
+
 onActivated(async () => {
   active.value = true
-  // The first activation coincides with mount, which already loads.
-  const stale = consumeStale('journal') // also clears flags set before the first load
-  if (!loadedOnce) {
-    loadedOnce = true
+  const stale = consumeStale('journal')
+
+  if (!activatedOnce) {
+    activatedOnce = true
     return
   }
-  if (stale) {
-    // Refresh in place and keep the scroll position, so you land back on the edited entry
-    await load({ silent: true, keepCount: events.value.length })
+  if (stale) journal.invalidate()
+
+  let changed: Promise<unknown> | undefined
+  if (!hasActiveFilters.value) {
+    const refreshed = journal.refresh()
+    if (stale) changed = refreshed
+  } else if (stale) {
+    changed = loadFiltered({ silent: true, keepCount: events.value.length })
   }
+
+  await changed
   await nextTick()
   scrollY.value = savedScrollY
 })

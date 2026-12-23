@@ -56,10 +56,10 @@ async function submitName(name: string) {
     const target = renameTarget.value
     if (nameDialogMode.value === 'rename' && target) {
       await enqueueBoardWrite(() => props.rename(target, name))
-      target.name = name
+      boards.value = boards.value.map((b) => (b.id === target.id ? { ...b, name } : b))
     } else {
       const board = await enqueueBoardWrite(() => props.create(name))
-      boards.value.push(board)
+      boards.value = [...boards.value.filter((b) => b.id !== board.id), board]
       active.value = board.id
     }
     nameDialogOpen.value = false
@@ -104,8 +104,9 @@ async function confirmDelete() {
   try {
     await enqueueBoardWrite(() => props.remove(board))
     const index = boards.value.findIndex((b) => b.id === board.id)
-    boards.value = boards.value.filter((b) => b.id !== board.id)
-    active.value = boards.value[Math.min(index, boards.value.length - 1)]?.id ?? null
+    const remaining = boards.value.filter((b) => b.id !== board.id)
+    boards.value = remaining
+    active.value = remaining[Math.min(index, remaining.length - 1)]?.id ?? null
     toaster.toast({ description: `Deleted "${board.name}".`, variant: 'success' })
   } catch {
     toaster.toast({ description: `Could not delete ${props.noun}.`, variant: 'danger' })

@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { api } from '@/shared/api'
+import { clearQueryCache } from '@/shared/lib/queryCache'
 
 let inflightRefresh: Promise<string> | null = null
 
@@ -9,6 +10,15 @@ function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
     return navigator.locks.request('bitjournal-refresh', fn)
   }
   return fn()
+}
+
+function userOf(token: string): unknown {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return (JSON.parse(atob(payload)) as { user_id?: unknown }).user_id
+  } catch {
+    return undefined
+  }
 }
 
 export function isUnauthorized(error: unknown) {
@@ -29,9 +39,15 @@ export const useAuthStore = defineStore('auth', {
 
   getters: {
     isAuthenticated: (state) => !!state.accessToken,
+    userId: (state) => userOf(state.accessToken),
   },
 
   actions: {
+    setAccessToken(token: string) {
+      if (!token || userOf(token) !== userOf(this.accessToken)) clearQueryCache()
+      this.accessToken = token
+    },
+
     async register(payload: { email: string; password: string }) {
       await api.post('register/', payload)
       await this.login(payload)
@@ -39,13 +55,13 @@ export const useAuthStore = defineStore('auth', {
 
     async login(payload: { email: string; password: string }) {
       const { data } = await api.post<{ access: string }>('token/', payload)
-      this.accessToken = data.access
+      this.setAccessToken(data.access)
     },
 
     refreshAccessToken(): Promise<string> {
       inflightRefresh ??= withRefreshLock(async () => {
         const { data } = await api.post<{ access: string }>('token/refresh/')
-        this.accessToken = data.access
+        this.setAccessToken(data.access)
         return data.access
       }).finally(() => {
         inflightRefresh = null
@@ -55,7 +71,7 @@ export const useAuthStore = defineStore('auth', {
 
     /** Local-only sign-out: the server session is left untouched. */
     clearSession() {
-      this.accessToken = ''
+      this.setAccessToken('')
     },
 
     async tryRefresh() {
@@ -69,7 +85,7 @@ export const useAuthStore = defineStore('auth', {
             return
           } catch (error) {
             if (isUnauthorized(error) || attempt >= delays.length) {
-              this.accessToken = ''
+              this.setAccessToken('')
               return
             }
             await new Promise((resolve) => setTimeout(resolve, delays[attempt]))
@@ -82,19 +98,19 @@ export const useAuthStore = defineStore('auth', {
 
     async logoutAll() {
       await api.post('users/me/logout-all/')
-      this.accessToken = ''
+      this.setAccessToken('')
     },
 
     async deleteAccount(payload: { password: string; email: string }) {
       await api.post('users/me/delete/', payload)
-      this.accessToken = ''
+      this.setAccessToken('')
     },
 
     async logout() {
       try {
         await api.post('token/logout/')
       } finally {
-        this.accessToken = ''
+        this.setAccessToken('')
       }
     },
   },

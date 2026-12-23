@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Modal from '@/shared/ui/components/Dialog.vue'
 import Button from '@/shared/ui/components/Button.vue'
 import InputText from '@/shared/ui/components/InputText.vue'
 import { DialogClose } from 'reka-ui'
-import { getSignals } from '@/modules/signals/api'
+import { useSignalsQuery } from '@/modules/signals/queries'
 import type { Signal } from '@/modules/signals/types'
 
 const props = withDefaults(
@@ -22,13 +22,12 @@ const emit = defineEmits<{ add: [signals: Signal[]]; create: [name: string] }>()
 
 const open = ref(false)
 const search = ref('')
-const allSignals = ref<Signal[]>([])
+const { signals: allSignals, refresh } = useSignalsQuery()
 const selectedIds = ref<Set<string>>(new Set())
 
-async function loadSignals() {
-  const { data } = await getSignals()
-  allSignals.value = data
-}
+watch(open, (isOpen) => {
+  if (isOpen) void refresh()
+})
 
 const availableSignals = computed(() =>
   allSignals.value.filter((s) => !props.excludeIds.includes(s.id)),
@@ -69,8 +68,6 @@ function onRowClick(signal: Signal) {
   if (selectedIds.value.has(signal.id)) selectedIds.value.delete(signal.id)
   else selectedIds.value.add(signal.id)
 }
-
-onMounted(loadSignals)
 </script>
 
 <template>

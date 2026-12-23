@@ -1,6 +1,7 @@
 from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
+from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -113,7 +114,7 @@ class AnalyticsBoardViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             with transaction.atomic():
-                serializer.save(user=request.user)
+                serializer.save(user=request.user, order=self._next_order())
         except IntegrityError:
             return Response(
                 {'name': 'A board with this name already exists.'},
@@ -123,6 +124,10 @@ class AnalyticsBoardViewSet(viewsets.ModelViewSet):
             AnalyticsBoardSerializer(serializer.instance).data,
             status=status.HTTP_201_CREATED
         )
+
+    def _next_order(self):
+        last = self.get_queryset().aggregate(last=Max('order'))['last']
+        return 0 if last is None else last + 1
 
     def update(self, request, *args, **kwargs):
         return self._save_board(request, *args, **kwargs)

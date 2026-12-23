@@ -8,6 +8,11 @@ All notable changes to bitjournal are documented in this file.
 
 - Option to add a note to an event. Note is displayed in the journal.
 - While logging an event, signals already in the event are highlighted on the boards.
+- Caching of boards
+
+### Fixed
+
+- Creating a board with an already existing name now warns the user
 
 ## v0.1.7
 

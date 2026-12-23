@@ -1,5 +1,6 @@
 import { api } from '@/shared/api'
 import { markStale } from '@/shared/lib/staleness'
+import { cacheCreatedSignal, cacheDeletedSignal, cacheUpdatedSignal } from './cache'
 import type { Signal, SignalCategory } from './types'
 
 export type CreateSignalPayload = Omit<Signal, 'id' | 'created_at' | 'updated_at' | 'is_archived'>
@@ -19,18 +20,22 @@ export function getSignal(id: string) {
   return api.get<Signal>(`signals/${id}/`)
 }
 
-export function createSignal(payload: CreateSignalPayload) {
-  return api.post<Signal>('signals/', payload)
+export async function createSignal(payload: CreateSignalPayload) {
+  const res = await api.post<Signal>('signals/', payload)
+  cacheCreatedSignal(res.data)
+  return res
 }
 
 export async function updateSignal(id: string, payload: UpdateSignalPayload) {
   const res = await api.patch<Signal>(`signals/${id}/`, payload)
+  cacheUpdatedSignal(res.data)
   markStale('journal')
   return res
 }
 
 export async function deleteSignal(id: string) {
   const res = await api.delete(`signals/${id}/`)
+  cacheDeletedSignal(id)
   markStale('journal')
   return res
 }

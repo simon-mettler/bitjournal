@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import InputText from '@/shared/ui/components/InputText.vue'
 import Header from '@/shared/ui/components/Header.vue'
@@ -8,22 +8,12 @@ import AppShellHeader from '@/shared/ui/layout/AppShellHeader.vue'
 import AppShellFooter from '@/shared/ui/layout/AppShellFooter.vue'
 import { resolveIcon } from '@/shared/lib/iconRegistry'
 import { ChevronRight } from '@lucide/vue'
-import { getSignals } from '@/modules/signals/api'
+import { useSignalsQuery } from '@/modules/signals/queries'
 import type { Signal } from '@/modules/signals/types'
 
 const router = useRouter()
 const search = ref('')
-const signals = ref<Signal[]>([])
-
-const errorLoad = ref<string | null>(null)
-async function loadSignals() {
-  try {
-    const { data } = await getSignals()
-    signals.value = data
-  } catch {
-    errorLoad.value = 'Faild to load signals.'
-  }
-}
+const { signals, isPending } = useSignalsQuery()
 
 function openSignal(signal: Signal) {
   void router.push({ name: 'signal-edit', params: { id: signal.id } })
@@ -45,8 +35,6 @@ const filteredSignals = computed(() => {
 function addSignal() {
   void router.push({ name: 'signal-add' })
 }
-
-onMounted(loadSignals)
 </script>
 
 <template>
@@ -82,7 +70,9 @@ onMounted(loadSignals)
         <ChevronRight :size="20" class="board-chevron" />
       </li>
 
-      <li v-if="filteredSignals.length === 0" class="empty-state">No signals found.</li>
+      <li v-if="!isPending && filteredSignals.length === 0" class="empty-state">
+        No signals found.
+      </li>
     </ul>
   </div>
 </template>
