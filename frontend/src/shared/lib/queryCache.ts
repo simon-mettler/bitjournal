@@ -9,6 +9,7 @@ export const coladaOptions: PiniaColadaOptions = {
 export const queryKeys = {
   signals: ['signals'],
   boards: ['boards'],
+  journal: ['journal'],
 }
 
 export function clearQueryCache() {

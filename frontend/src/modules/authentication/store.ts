@@ -39,6 +39,7 @@ export const useAuthStore = defineStore('auth', {
 
   getters: {
     isAuthenticated: (state) => !!state.accessToken,
+    userId: (state) => userOf(state.accessToken),
   },
 
   actions: {

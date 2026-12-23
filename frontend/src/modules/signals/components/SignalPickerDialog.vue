@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Modal from '@/shared/ui/components/Dialog.vue'
 import Button from '@/shared/ui/components/Button.vue'
 import InputText from '@/shared/ui/components/InputText.vue'
@@ -22,8 +22,12 @@ const emit = defineEmits<{ add: [signals: Signal[]]; create: [name: string] }>()
 
 const open = ref(false)
 const search = ref('')
-const { signals: allSignals } = useSignalsQuery()
+const { signals: allSignals, refresh } = useSignalsQuery()
 const selectedIds = ref<Set<string>>(new Set())
+
+watch(open, (isOpen) => {
+  if (isOpen) void refresh()
+})
 
 const availableSignals = computed(() =>
   allSignals.value.filter((s) => !props.excludeIds.includes(s.id)),
