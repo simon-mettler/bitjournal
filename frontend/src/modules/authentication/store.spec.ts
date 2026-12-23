@@ -1,3 +1,4 @@
+import { useQueryCache } from '@pinia/colada'
 import { AxiosError } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -47,5 +48,57 @@ describe('auth store refresh', () => {
     await done
     expect(post).toHaveBeenCalledTimes(2)
     expect(auth.isAuthenticated).toBe(true)
+  })
+})
+
+// A token like the backend's, as far as the store reads it.
+const token = (userId: string, nonce = '') =>
+  `h.${btoa(JSON.stringify({ user_id: userId, nonce }))}.s`
+
+describe('auth store query cache', () => {
+  const cached = () => useQueryCache().getQueryData(['boards'])
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    post.mockReset()
+  })
+
+  function signedIn() {
+    const auth = useAuthStore()
+    auth.setAccessToken(token('1'))
+    useQueryCache().setQueryData(['boards'], ['mine'])
+    return auth
+  }
+
+  it('keeps cached data when the same user gets a new token', async () => {
+    const auth = signedIn()
+    post.mockResolvedValue({ data: { access: token('1', 'next') } })
+    await auth.refreshAccessToken()
+    expect(cached()).toEqual(['mine'])
+  })
+
+  it('drops cached data when a refresh returns another user', async () => {
+    const auth = signedIn()
+    post.mockResolvedValue({ data: { access: token('2') } })
+    await auth.refreshAccessToken()
+    expect(cached()).toBeUndefined()
+  })
+
+  it.each([
+    ['logout', (auth: ReturnType<typeof useAuthStore>) => auth.logout()],
+    ['logout everywhere', (auth: ReturnType<typeof useAuthStore>) => auth.logoutAll()],
+    [
+      'account deletion',
+      (auth: ReturnType<typeof useAuthStore>) => auth.deleteAccount({ email: 'a', password: 'b' }),
+    ],
+    [
+      'an expired session',
+      (auth: ReturnType<typeof useAuthStore>) => Promise.resolve(auth.clearSession()),
+    ],
+  ])('drops cached data on %s', async (_, end) => {
+    const auth = signedIn()
+    post.mockResolvedValue({})
+    await end(auth)
+    expect(cached()).toBeUndefined()
   })
 })

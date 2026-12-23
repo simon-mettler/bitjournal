@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, type Ref } from 'vue'
+import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useLogEventsUiStore } from '@/modules/events/store/logEventsUiStore'
@@ -22,14 +22,9 @@ import { toEventPlace } from '@/modules/locations/format'
 import { useLocationsStore } from '@/modules/locations/store'
 import type { DraftPlace } from '@/modules/locations/types'
 import { useInstanceStore } from '@/modules/instance/store'
-import {
-  createBoard,
-  deleteBoard,
-  getBoards,
-  reorderBoards,
-  updateBoard,
-} from '@/modules/boards/api'
-import { getSignals } from '@/modules/signals/api'
+import { createBoard, deleteBoard, reorderBoards, updateBoard } from '@/modules/boards/api'
+import { useBoardsQuery } from '@/modules/boards/queries'
+import { useSignalsQuery } from '@/modules/signals/queries'
 import { useToast } from '@/shared/lib/useToast'
 import { enqueueBoardWrite } from '@/shared/lib/boardWriteQueue'
 import { useSortableList } from '@/shared/lib/useSortableList'
@@ -56,7 +51,6 @@ const toaster = useToast()
 const instance = useInstanceStore()
 const locations = useLocationsStore()
 
-const loading = ref(true)
 const draftBarVisible = ref(false)
 const logEventsUiStore = useLogEventsUiStore()
 
@@ -64,8 +58,11 @@ const editingEventId = computed(() => route.params.eventId as string | undefined
 const isEditing = computed(() => !!editingEventId.value)
 const entryDrawerOpen = ref(false)
 
-const boards = ref<Board[]>([])
-const signals = ref<Signal[]>([])
+const boardsQuery = useBoardsQuery()
+const { boards } = boardsQuery
+const signalsQuery = useSignalsQuery()
+const { signals } = signalsQuery
+const loading = computed(() => boardsQuery.isPending.value || signalsQuery.isPending.value)
 const selectedSignal = ref<Signal | null>(null)
 const editingSignalEntry = ref<DraftEntry | null>(null)
 const editingSignalEntryId = ref<string | null>(null)
@@ -125,25 +122,14 @@ const activeSignals = computed<Signal[]>(() => {
   return board ? board.board_signals.map((bs) => bs.signal) : []
 })
 
-async function load() {
-  loading.value = true
-  try {
-    const [{ data: boardsData }, { data: signalsData }] = await Promise.all([
-      getBoards(),
-      getSignals(),
-    ])
-    boards.value = boardsData
-    signals.value = signalsData
-
-    const stillExists =
-      activeTab.value === ALL_TAB || boards.value.some((b) => b.id === activeTab.value)
-    if (!stillExists) {
-      activeTab.value = ALL_TAB
-    }
-  } finally {
-    loading.value = false
-  }
-}
+watch(
+  boardsQuery.data,
+  (list) => {
+    if (!list || activeTab.value === ALL_TAB) return
+    if (!list.some((b) => b.id === activeTab.value)) activeTab.value = ALL_TAB
+  },
+  { immediate: true },
+)
 
 function setDraftTimestamp() {
   if (draftSignalEntries.value.length === 0) {
@@ -243,32 +229,43 @@ function onCancelDraft() {
 const signalsOf = (board: Board) => board.board_signals.map((bs) => bs.signal)
 const signalIds = (board: Board) => signalsOf(board).map((s) => s.id)
 
+const findBoard = (id: string) => boards.value.find((b) => b.id === id)
+
 const boardApi = {
   create: async (name: string) => (await createBoard({ name })).data,
   rename: (board: Board, name: string) =>
-    updateBoard(board.id, { name, signal_ids: signalIds(board) }),
+    updateBoard(board.id, { name, signal_ids: signalIds(findBoard(board.id) ?? board) }),
   remove: (board: Board) => deleteBoard(board.id),
   reorder: (ids: string[]) => reorderBoards({ board_ids: ids }),
-  reload: load,
+  reload: () => boardsQuery.refetch(),
 }
 
 const gridEl = ref<HTMLElement | null>(null)
 
-function setBoardSignals(board: Board, list: Signal[]) {
-  board.board_signals = list.map((signal, order) => ({ signal, order }))
+function setBoardSignals(boardId: string, list: Signal[]) {
+  boards.value = boards.value.map((board) =>
+    board.id === boardId
+      ? { ...board, board_signals: list.map((signal, order) => ({ signal, order })) }
+      : board,
+  )
 }
+
+watch(boardEditing, (editing) => {
+  if (editing) void boardsQuery.refetch()
+})
 
 const boardSignals = computed<Signal[]>({
   get: () => (activeBoard.value ? signalsOf(activeBoard.value) : []),
-  set: (list) => activeBoard.value && setBoardSignals(activeBoard.value, list),
+  set: (list) => activeBoard.value && setBoardSignals(activeBoard.value.id, list),
 })
 
-function persistSignals(board: Board) {
-  enqueueBoardWrite(() =>
-    updateBoard(board.id, { name: board.name, signal_ids: signalIds(board) }),
-  ).catch(() => {
+function persistSignals(boardId: string) {
+  enqueueBoardWrite(async () => {
+    const board = findBoard(boardId)
+    if (board) await updateBoard(board.id, { name: board.name, signal_ids: signalIds(board) })
+  }).catch(() => {
     toaster.toast({ description: 'Could not save board.', variant: 'danger' })
-    void load()
+    void boardsQuery.refetch()
   })
 }
 
@@ -277,14 +274,14 @@ useSortableList(gridEl, boardSignals, {
   draggable: '.signal-card',
   ghostClass: 'signal-ghost',
   enabled: canEditSignals,
-  onSorted: () => activeBoard.value && persistSignals(activeBoard.value),
+  onSorted: () => activeBoard.value && persistSignals(activeBoard.value.id),
 })
 
 function onSignalsAdded(added: Signal[]) {
   const board = activeBoard.value
   if (!board) return
-  setBoardSignals(board, [...boardSignals.value, ...added])
-  persistSignals(board)
+  setBoardSignals(board.id, [...boardSignals.value, ...added])
+  persistSignals(board.id)
 }
 
 function onRemoveSignalFromBoard(signal: Signal) {
@@ -292,18 +289,20 @@ function onRemoveSignalFromBoard(signal: Signal) {
   if (!board) return
   const index = boardSignals.value.findIndex((s) => s.id === signal.id)
   setBoardSignals(
-    board,
+    board.id,
     boardSignals.value.filter((s) => s.id !== signal.id),
   )
-  persistSignals(board)
+  persistSignals(board.id)
   toaster.toast({
     description: `Removed "${signal.name}" from ${board.name}.`,
     actionLabel: 'Undo',
     onAction: () => {
-      const restored = signalsOf(board)
+      const current = findBoard(board.id)
+      if (!current || signalIds(current).includes(signal.id)) return
+      const restored = signalsOf(current)
       restored.splice(index, 0, signal)
-      setBoardSignals(board, restored)
-      persistSignals(board)
+      setBoardSignals(board.id, restored)
+      persistSignals(board.id)
     },
   })
 }
@@ -317,20 +316,22 @@ function onCreateSignalForBoard(name: string) {
 }
 
 // Add newly created signal to board.
-function addCreatedSignalFromRoute() {
+async function addCreatedSignalFromRoute() {
   const { boardId, addSignalId } = route.query
   if (typeof boardId !== 'string' || typeof addSignalId !== 'string') return
   void router.replace({ name: route.name!, params: route.params })
 
-  const board = boards.value.find((b) => b.id === boardId)
+  await Promise.all([boardsQuery.refresh(), signalsQuery.refresh()])
+
+  const board = findBoard(boardId)
   const signal = signals.value.find((s) => s.id === addSignalId)
   if (!board || !signal) return
 
   activeTab.value = board.id
   boardEditing.value = true
-  if (signalsOf(board).some((s) => s.id === signal.id)) return
-  setBoardSignals(board, [...signalsOf(board), signal])
-  persistSignals(board)
+  if (signalIds(board).includes(signal.id)) return
+  setBoardSignals(board.id, [...signalsOf(board), signal])
+  persistSignals(board.id)
 }
 
 onBeforeRouteLeave((to) => {
@@ -396,8 +397,7 @@ async function loadEventForEdit(id: string) {
 }
 
 onMounted(async () => {
-  await load()
-  addCreatedSignalFromRoute()
+  await addCreatedSignalFromRoute()
   if (editingEventId.value) {
     await loadEventForEdit(editingEventId.value)
   }
